@@ -494,3 +494,25 @@ and an untick two seconds apart ran one after the other as intended, but both st
 commit before the tick, so the untick found nothing to undo and its push then conflicted. One
 at a time is only half of serialising runs; the other half is each one starting from where the
 last left off.
+
+### Revised 2026-12-04: the relay keeps the clock
+
+From 30 November GitHub started scheduled runs 12 to 22 hours late, against 1 to 7 hours in
+October, and dropped three in four days: a morning reminder arrived at 19:22, an evening one
+the next morning, and the 3 December morning reminder and checklist never came. Every run
+still succeeded, so nothing reported it. The workflows are now started by a five-minute tick in
+the Telegram relay, which already holds a GitHub token able to send `repository_dispatch`.
+
+| Option | Rejected because |
+|---|---|
+| Keep GitHub's schedule | the lateness now costs reminders, which was the condition set on 13 October for moving |
+| One Apps Script trigger per job | each fires within 15 minutes either side of its time and is gone if missed; five triggers to keep in step |
+| `workflow_dispatch` from Apps Script | needs Actions: write on the token, so a new token, for nothing `repository_dispatch` cannot do |
+| **A five-minute tick in the relay** | **chosen** |
+
+**GitHub's schedule stays as the fallback.** On GitHub the nudges cannot tell a second send
+from a first, since `.last-nudge` does not survive the runner, so two schedulers would mean
+every reminder twice. A gate job stops a scheduled run while the clock has started a Nudges run
+in the last 36 hours. Nudges is the heartbeat because it runs twice a day; the brief's own runs
+are days apart. The shared `vault-write` lock moved from the workflow onto the job, so a
+scheduled run that stands down neither holds it nor takes the place of a run waiting for it.

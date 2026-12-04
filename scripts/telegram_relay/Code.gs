@@ -13,16 +13,19 @@
  * update passed on carries relay_rendered: true once the message is drawn, so the workflow
  * draws it instead when this relay could not.
  *
+ * It also keeps the clock for the vault's scheduled workflows: see CLOCK below.
+ *
  * Script properties, under Project Settings > Script properties:
  *   TELEGRAM_TOKEN   the bot token: BRAIN_TELEGRAM_TOKEN in .env
  *   CHAT_ID          your chat: BRAIN_TELEGRAM_CHAT_ID in .env
  *   GITHUB_TOKEN     a fine-grained token, Contents: read and write, on the vault repository only
  *   GITHUB_REPO      the vault repository, as owner/name
  *   WEB_APP_URL      this script's web app URL, from Deploy > Manage deployments
- * setUpWebhook() adds WEBHOOK_KEY itself.
+ * setUpWebhook() adds WEBHOOK_KEY itself, and the clock keeps one clock_<job> property per job.
  *
  * Setup: deploy as a web app (execute as you, access: anyone), add the properties, then run
- * setUpWebhook once from the editor. removeWebhook() goes back to draining.
+ * setUpWebhook and setUpClock once each from the editor. removeWebhook() goes back to
+ * draining; stopClock() hands the schedule back to GitHub.
  */
 
 var props = PropertiesService.getScriptProperties();
@@ -169,6 +172,11 @@ function esc(s) {
 
 /** Hand one update to the vault's workflow. True when GitHub accepted it. */
 function dispatch(update) {
+  return sendEvent('telegram-update', {update: update}, 'update ' + update.update_id);
+}
+
+/** Send one repository_dispatch event to the vault. True when GitHub accepted it. */
+function sendEvent(type, payload, what) {
   var res = UrlFetchApp.fetch(
     'https://api.github.com/repos/' + props.getProperty('GITHUB_REPO') + '/dispatches', {
       method: 'post',
@@ -179,12 +187,98 @@ function dispatch(update) {
         Accept: 'application/vnd.github+json',
         'X-GitHub-Api-Version': '2022-11-28'
       },
-      payload: JSON.stringify({event_type: 'telegram-update', client_payload: {update: update}})
+      payload: JSON.stringify({event_type: type, client_payload: payload})
     });
   if (res.getResponseCode() === 204) return true;
-  console.error('GitHub refused update ' + update.update_id + ': ' + res.getResponseCode() + ' ' +
+  console.error('GitHub refused ' + what + ': ' + res.getResponseCode() + ' ' +
                 res.getContentText().slice(0, 300));
   return false;
+}
+
+/**
+ * The clock: starts the vault's scheduled workflows on time, in the script's time zone,
+ * Asia/Jakarta (appsscript.json). GitHub's own schedule started them 12 to 22 hours late from
+ * 30 November 2026 and skipped some outright, so a morning reminder came in the evening or
+ * not at all.
+ *
+ * tick() runs every five minutes and starts each job at the first tick after its time, once
+ * that day. A missed tick is made up by the next one, and a start GitHub refuses is tried
+ * again at the next tick. A job more than LATE_LIMIT_HOURS past its time is left until its
+ * next day, since a morning reminder at noon is noise.
+ *
+ * The workflows keep GitHub's schedule as the fallback. A scheduled run stands down while this
+ * clock has started a Nudges run in the last 36 hours: the gate job in each workflow. Keep the
+ * times here in step with the cron lines there. Days are ISO, 1 Monday to 7 Sunday.
+ */
+var CLOCK = [
+  {name: 'brief-catchup',  at: '05:33', days: [6, 1], event: 'clock-brief', payload: {catchup: true}},
+  {name: 'nudges-morning', at: '06:52', event: 'clock-nudges', payload: {window: 'morning'}},
+  {name: 'compile',        at: '18:07', event: 'clock-compile', payload: {}},
+  {name: 'brief',          at: '19:03', days: [5, 7], event: 'clock-brief', payload: {}},
+  {name: 'nudges-evening', at: '19:27', event: 'clock-nudges', payload: {window: 'evening'}}
+];
+var LATE_LIMIT_HOURS = 3;
+
+/** The time trigger calls this. setUpClock() makes the trigger. */
+function tick() {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(1000)) return;
+  try {
+    var now = clockNow();
+    CLOCK.forEach(function (job) {
+      if (!isDue(job, now) || props.getProperty('clock_' + job.name) === now.date) return;
+      try {
+        if (sendEvent(job.event, job.payload, job.name)) props.setProperty('clock_' + job.name, now.date);
+      } catch (err) {
+        console.error('Could not start ' + job.name + ': ' + err);
+      }
+    });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** True when today is one of the job's days and its time has come, but not long since. */
+function isDue(job, now) {
+  if (job.days && job.days.indexOf(now.weekday) === -1) return false;
+  var late = now.minute - minutesOf(job.at);
+  return late >= 0 && late <= LATE_LIMIT_HOURS * 60;
+}
+
+function clockNow() {
+  var d = new Date();
+  var tz = Session.getScriptTimeZone();
+  return {date: Utilities.formatDate(d, tz, 'yyyy-MM-dd'),
+          weekday: Number(Utilities.formatDate(d, tz, 'u')),
+          minute: minutesOf(Utilities.formatDate(d, tz, 'HH:mm'))};
+}
+
+function minutesOf(hhmm) {
+  var p = hhmm.split(':');
+  return Number(p[0]) * 60 + Number(p[1]);
+}
+
+/**
+ * Run once from the editor to start the clock. A job whose time has already come today is
+ * marked as started, since GitHub may have run it, so the clock begins with the next one.
+ * Running it again replaces the trigger.
+ */
+function setUpClock() {
+  stopClock();
+  var now = clockNow();
+  CLOCK.forEach(function (job) {
+    var today = !job.days || job.days.indexOf(now.weekday) !== -1;
+    if (today && now.minute >= minutesOf(job.at)) props.setProperty('clock_' + job.name, now.date);
+  });
+  ScriptApp.newTrigger('tick').timeBased().everyMinutes(5).create();
+  Logger.log('Clock started. It checks every 5 minutes, beginning with the next job due.');
+}
+
+/** Stops the clock. GitHub's own schedule takes over again 36 hours after its last Nudges run. */
+function stopClock() {
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    if (t.getHandlerFunction() === 'tick') ScriptApp.deleteTrigger(t);
+  });
 }
 
 /**

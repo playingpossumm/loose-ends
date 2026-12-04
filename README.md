@@ -171,9 +171,13 @@ Claude Code running on your subscription through a token made by `claude setup-t
 | `Telegram` | as each update arrives | saves a message, or applies a checklist tap |
 | `Capture` | by hand | drains Telegram, for when the relay is off |
 
-The minutes sit just off the hour because GitHub starts scheduled runs late when its machines
-are busy, and can drop one altogether, which is what the morning catch-up is for. A run that
-fails emails you a link to itself.
+The times are kept by a clock in the Telegram relay, an Apps Script trigger that checks every
+five minutes and starts each workflow on time. GitHub's own schedule is kept as the fallback
+and stands down while the clock is running, because from 30 November 2026 it started runs 12
+to 22 hours late and dropped some, so a morning reminder arrived in the evening or not at all.
+The minutes sit just off the hour from when GitHub's schedule was the only one, and the
+morning catch-up still covers a brief whose evening run failed. A run that fails emails you a
+link to itself.
 
 ### Triage
 

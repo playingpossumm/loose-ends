@@ -273,6 +273,15 @@ already have filed sources out of the inbox without writing their pages, and com
 would mark them compiled with nothing written from them. Compile commits what it drained from
 Telegram before it starts, so a failure cannot lose a message.
 
+**The relay starts them on time.** GitHub's schedule started runs 12 to 22 hours late from
+30 November 2026 and dropped some, so the clock moved to the Telegram relay below: `tick()`
+runs every five minutes and starts each workflow through `repository_dispatch`, once a day, at
+the first tick after its time. A missed tick is made up by the next one, and a job more than
+three hours past its time waits for its next day. Each workflow keeps its `schedule:` as the
+fallback, and a gate job stops a scheduled run whenever the clock has started a Nudges run in
+the last 36 hours, so nothing runs twice, and if the clock stops, GitHub takes over again by
+itself. The times are in `CLOCK` in `Code.gs` and in the cron lines; keep the two in step.
+
 **The morning catch-up runs at 05:33.** A runner does not sleep through its slot, but GitHub
 can start a scheduled run late, which the send windows and the queue check allow for, and under
 heavy load can drop one. The catch-up writes and sends the brief directly when the evening run
@@ -335,6 +344,8 @@ sent.
   retried with the next one, and hourly.
 - **While the webhook is set**, Telegram refuses `getUpdates`, so `--once` says so and exits,
   which is why the Capture workflow runs only by hand.
+- **The clock** in the same script starts Compile, Nudges and Brief at their times, as
+  described under "Running without the laptop" above. It uses the same GitHub token.
 
 To set it up:
 
@@ -348,11 +359,15 @@ To set it up:
    `GITHUB_REPO` as owner/name, and `WEB_APP_URL`, the deployment's URL.
 5. Run `setUpWebhook` once from the editor. It also makes `WEBHOOK_KEY`, the secret part of
    the address Telegram calls, and an hourly trigger that retries anything GitHub refused.
+6. Run `setUpClock` once. It adds the five-minute trigger that starts the workflows, and
+   leaves any job whose time has already passed today to GitHub. `stopClock` removes it.
 
 **After changing `Code.gs`**, paste it over the old code, save, then Deploy > Manage
 deployments > edit (the pencil) > Version: New version > Deploy. The web app keeps its URL, so
 the webhook needs nothing. Until then the old relay passes taps it cannot draw to the workflow,
 which draws them a minute later; each update carries `relay_rendered` to say which happened.
+Triggers run the saved code, not the deployed version, so the clock picks up a change as soon
+as it is saved.
 
 `python scripts/telegram_capture.py --webhook-status` says whether it is set, how many updates
 wait, and the last delivery error. `--webhook-off`, or `removeWebhook` in the editor, goes back
