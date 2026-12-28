@@ -516,3 +516,35 @@ every reminder twice. A gate job stops a scheduled run while the clock has start
 in the last 36 hours. Nudges is the heartbeat because it runs twice a day; the brief's own runs
 are days apart. The shared `vault-write` lock moved from the workflow onto the job, so a
 scheduled run that stands down neither holds it nor takes the place of a run waiting for it.
+
+## Locked: round 11 (lists written by hand)
+
+**Added 2026-12-28. Day-to-day to-dos live in Apple Reminders, and the vault syncs with them.**
+A3 ruled out a daily task manager, and the vault still is not one: an errand never becomes a
+loop. But the errands were being kept in a separate notes app, where nothing here could see
+them, and notes sent to the Telegram bot waited about 30 hours for a session before they became
+anything. The user asked for a list that works with no AI, which AI can also add to.
+
+| Option | Rejected because |
+|---|---|
+| A list in the Telegram bot | a chat answers back, and what was wanted is a page to write on |
+| Google Tasks, synced from Apps Script | needs no laptop, but adds an app and gives synced items no time of day |
+| A silent LINE chat | nothing to tick, and AI could not add to it |
+| **Apple Reminders, synced from the Mac** | **chosen** |
+
+**It adds, and asks before anything else.** The user's rule: AI may add to the list, and must ask
+before it replaces or overrides. So the sync has no path that changes, ticks or removes a
+reminder without a key passed to `--approve`. A change made by hand in Reminders is the user's
+own act, and the vault follows it.
+
+**The laptop is back in the path, for the sync alone.** Alerts come from the phone, and the list
+works with the Mac shut. What waits is the vault hearing of a tick, and new items arriving.
+
+**Three lists, by timeline, with priority as a mark.** To-Do, Later and Someday, chosen the same
+day over a single list that held only the next three weeks. Priority is Reminders' own mark
+rather than more lists, since an item has both a date and a priority and can sit on only one
+list. The sync moves the items it added as their dates come nearer, which is what lists by
+timeline mean; one written or moved by hand stays put.
+
+**It bends "nothing is written to a calendar", from round 6.** The system now writes to one app of
+the user's, three lists in it, and still sends nothing to anyone else.

@@ -125,7 +125,7 @@ to date; silence is the signal.
 
 ## Structure
 
-Three sections, and in the first brief of each month a fourth, `Undated`. One or two are
+Four sections, and in the first brief of each month a fifth, `Undated`. One or two are
 usually empty, and an empty section is omitted entirely, and `Don't forget` is often empty.
 
 Three heading levels, and they are not interchangeable:
@@ -244,7 +244,7 @@ day.
 A date subheading with one item under it is still a date subheading. Do not fold it into the
 trailing group to save a line.
 
-### The three sections
+### The sections
 
 ```markdown
 # Morning Brief — Monday, 14 September 2026
@@ -258,12 +258,38 @@ trailing group to save a line.
 ## Soon
 <The next two to three weeks, grouped the same way.>
 
+## Your list
+<From the lists in Reminders: what was finished, and what has sat there. See below.>
+
 ## Don't forget
 <Only things to read and things to buy. See below.>
 
 ## Undated
 <The first brief of the month only. See below.>
 ```
+
+### Your list
+
+Reports on the lists the user keeps by hand in Apple Reminders, from their copy at
+`lists/to-do.md`. Two things only:
+
+- **Finished**, one line: what is under Done with a date since the last brief.
+- **What has sat there**: lines under `To-Do` without a date whose `since` is more than two weeks ago,
+  oldest first, five at most.
+
+```markdown
+## Your list
+
+Finished: Vitamins, Skipping Ropes.
+
+#### Call the Landlord
+On the list since 3 December.
+```
+
+Leave out any line that names a loop, since `Now` and `Soon` already carry it. Do not list
+everything open: the user has the lists on the phone. Leave the section out when neither part
+has anything, when the file does not exist, and when its `synced:` date is more than three days
+old, since it then describes lists that have moved on.
 
 ### Don't forget
 

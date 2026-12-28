@@ -61,6 +61,7 @@ it has run, everything the system writes back to you is generic.
 | `/ask` | Answer a question with citations, and state what the vault does not cover. |
 | `/close` | Produce the artifact that finishes a loop, then file it. |
 | `/brief` | Write the periodic report. |
+| `/deep-check` | Review every to-do, on your Reminders lists and in the vault, about every two weeks. |
 | `/lint` | Check citations, links, orphans, stale claims, synthesis gaps. |
 | `/bootstrap` | The interview that fills `mem/`. |
 | `/unsource` | Remove a source and reverse every change it caused. |
@@ -101,7 +102,7 @@ of what a source changed and revert it when it turns out to be wrong.
 
 ```
 loose-ends/              the system. shareable.
-├─ .claude/skills/       the nine commands
+├─ .claude/skills/       the ten commands
 ├─ mcp/ scripts/ docs/
 ├─ CLAUDE.md             the schema the model follows
 ├─ .env                  credentials. gitignored.
@@ -278,6 +279,37 @@ a numbered list with a button per number. Tapping a number closes that loop as `
 record it, and tapping it again reopens it. With the relay the tick shows at once, and without
 it at the next drain.
 
+## Your lists in Apple Reminders
+
+Your to-dos live in Apple Reminders, where you type them, tick them and get their alerts on the
+phone with nothing here running. While the Mac is awake, `scripts/reminders_sync.py` keeps three
+lists and the vault in step every 30 minutes.
+
+| List | Holds |
+|---|---|
+| To-Do | due within three weeks, or late, and whatever you write there |
+| Later | has a date further out |
+| Someday | has no date, or is set aside |
+
+| You | Then |
+|---|---|
+| write an item | it stays yours: copied to `lists/to-do.md`, and never made into a loop |
+| tick an item the vault added | the loop closes, and unticking reopens it |
+| change that item's date or priority | the loop follows |
+| move an item to another list | it stays where you put it |
+
+In the other direction, every open loop is added to the list its date puts it on, with a priority
+mark if it serves a goal and a note that begins "Added by AI", and it moves up a list as that
+date comes nearer. A date that changes in the vault, or a loop closed there, becomes a question
+that a session asks, and nothing is changed, ticked or removed until you say yes.
+
+The brief reports what you finished and what has sat on To-Do for two weeks. `/deep-check`
+goes further about every two weeks: it clears the inbox, then looks across the lists, the loops
+and your goals for what is missing, stuck or too vague to start.
+
+It needs a Mac, and no model. Setup is in
+[`docs/setup.md`](docs/setup.md#your-lists-in-apple-reminders).
+
 ## MCP server
 
 Register it once and `brain_search`, `brain_read`, `brain_loops` and `brain_capture` become
@@ -287,6 +319,14 @@ which is given in
 [`docs/setup.md`](docs/setup.md#4-reach-it-from-your-other-projects-recommended).
 
 ## Changelog
+
+### 2026-12-28
+- Three lists in Apple Reminders, To-Do, Later and Someday, hold day-to-day to-dos, written and
+  ticked by hand, and a sync on the Mac keeps them in step with the vault. It adds open loops,
+  follows your ticks, dates and priorities, and asks before changing anything on the lists.
+- A loop can carry `priority: high`, `medium` or `low`, from the goal it serves.
+- `/deep-check` reviews those lists and the vault together about every two weeks.
+- The brief has a `Your list` section: what you finished, and what has sat there.
 
 ### 2026-11-10
 - The first brief of each month lists the open projects and tasks that have no date, which

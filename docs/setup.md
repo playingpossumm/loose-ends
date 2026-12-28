@@ -373,6 +373,32 @@ as it is saved.
 wait, and the last delivery error. `--webhook-off`, or `removeWebhook` in the editor, goes back
 to draining.
 
+### Your lists in Apple Reminders
+
+Keeps three lists in Apple Reminders, To-Do, Later and Someday, in step with the vault. It needs
+a Mac signed in to iCloud
+with Reminders turned on, and the vault on GitHub, since the sync works in its own copy.
+
+1. `python scripts/reminders_sync.py --dry-run` prints what it would add.
+2. `python scripts/reminders_sync.py` makes the lists and adds it. macOS asks once whether
+   to allow control of Reminders. Set `BRAIN_REMINDERS_LISTS`, three names with commas between,
+   to call them something else.
+3. `python scripts/reminders_sync.py --install --push` runs it every 30 minutes while the Mac
+   is awake. macOS may ask again, this time for Python.
+4. On the iPhone, Settings > Apps > Reminders > Default List > To-Do, so that a new reminder
+   lands there unless you choose another list.
+
+Without `--push` it only adds and moves items: your ticks and dates wait, and nothing is saved to
+the vault. With it, each change is a commit in the vault, never touching `mem/`.
+
+Its copy of the vault, its record of which reminder is which loop, and `reminders.log` are in
+`~/Library/Application Support/loose-ends`. A run that cannot reach GitHub or Reminders changes
+nothing, says `stopped:` in the log, and the next one catches up. It also stops when half the
+linked reminders vanish at once, which is iCloud not having caught up. `--uninstall` removes the
+schedule and leaves the lists alone.
+
+A line that looks like a password or key is left out of the copy in the vault.
+
 ### Why a scheduled brief or nudge still arrives
 
 Six layers, each covering a way the previous one fails:

@@ -46,6 +46,7 @@ loops/open/    the acting layer
 loops/closed/
 loops/dates/   birthdays, deadlines, recurring
 mem/           profile.md goals.md projects.md people.md rules.md
+lists/         to-do.md, a copy of the user's lists in Apple Reminders. generated, never edited
 briefs/        one file per brief
 index.md       catalogue of every wiki page
 log.md         append-only, chronological
@@ -105,6 +106,7 @@ summary: <one sentence, addressed to the user, that stands alone in an email>
 surfaced: <count of times it has appeared in a brief unacknowledged>
 due: YYYY-MM-DD                # optional
 nudge: morning | evening       # optional; overrides the default split
+priority: high | medium | low  # optional; from the goal it serves
 ```
 
 **`title:` is required on every loop.** The `# ` heading may describe the loop; the field
@@ -157,6 +159,11 @@ not opened the vault. The brief's rules that bind here:
 when the nature of the item disagrees with its date, since reading is an evening act whatever
 the deadline and anything needing an office to be open is a morning one.
 
+**`priority:` is optional, and comes from the goal the loop serves.** `mem/goals.md` ranks them:
+`high` for goals 1 and 2, `medium` for the other active goals, nothing for a loop that serves no
+stated goal. A `someday` loop gets none, since it is set aside. The user can change it in
+Reminders, and their choice stands: never set it back.
+
 ## Non-negotiable rules
 
 1. **Claim-level citation.** Every claim traces to a `sources/` page plus a locator. A
@@ -186,6 +193,29 @@ the deadline and anything needing an office to be open is a morning one.
     eight days and the repository was cloned about two hundred times while it sat there.
     A pre-commit hook now blocks this, and you must not pass `--no-verify` to get around it.
 
+## The lists in Reminders
+
+The user's to-dos live in Apple Reminders, in three lists by timeline, and
+`scripts/reminders_sync.py` keeps them in step with the vault while the Mac is awake. The user
+writes them by hand, and they have to work with you switched off.
+
+| List | Holds |
+|---|---|
+| To-Do | due within three weeks, or late, and whatever the user writes there |
+| Later | has a date further out |
+| Someday | has no date, or is set to `someday` |
+
+- **You may add to them**, with `--add`. The sync adds every open loop by itself, and moves the
+  items it added as their dates come nearer.
+- **You must ask before you change, tick, remove or replace anything on them.** The sync turns
+  each such change into a question: `--questions` prints them, `--approve` and `--decline`
+  carry the answer. Never write to Reminders any other way.
+- **After a session closes a loop or moves its date**, and the vault is pushed, run
+  `python scripts/reminders_sync.py --questions --push` and settle what it asks. When the user
+  has just asked for that very change, approve it without asking twice.
+- **An errand stays an errand.** An item the user wrote is not a loop, and nothing makes it one
+  unless the user says so.
+
 ## Operations
 
 | Skill | Does |
@@ -196,6 +226,7 @@ the deadline and anything needing an office to be open is a morning one.
 | `/ask` | synthesised answer with citations and a coverage note |
 | `/close` | produce the artifact that finishes one loop, then file the loop |
 | `/brief` | the periodic report |
+| `/deep-check` | the two-weekly review of the Reminders lists and the vault together |
 | `/lint` | contradictions, staleness, orphans, citation validity |
 | `/bootstrap` | interview the user and fill `mem/` |
 | `/unsource` | remove a source and reverse its influence |
