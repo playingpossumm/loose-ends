@@ -390,6 +390,10 @@ with Reminders turned on, and the vault on GitHub, since the sync works in its o
 
 `--add "Maths" --repeat mon,thu --time 19:30` puts something on Routine for those days.
 
+**To split Tasks into areas**, such as School and Projects, write `areas.json` in the folder named
+below. `scripts/reminders_sync.py` shows its form, under `AREAS`. `--until 2027-02-05` ends a
+routine on that day.
+
 Without `--push` it only adds and moves items: your ticks and dates wait, and nothing is saved to
 the vault. With it, each change is a commit in the vault, never touching `mem/`.
 

@@ -16,7 +16,8 @@ Read [CLAUDE.md](../../../CLAUDE.md) first if you have not this session.
 
 ## The boundary
 
-The lists in Reminders are the user's: Inbox, Routine, Tasks and Read. You may **add** to them without asking. You must **ask
+The lists in Reminders are the user's: Inbox, Routine, Read, and
+Tasks or the areas it is split into, which `areas.json` names (see `CLAUDE.md`). You may **add** to them without asking. You must **ask
 before** you change, tick, remove or replace anything on them, and before you change a date in
 the vault. An item you would like to reword is a replacement: ask.
 
@@ -35,7 +36,8 @@ do the oldest fifteen and say how many are left. Follow a link before suggesting
 
 | The note is | Suggest | On a yes |
 |---|---|---|
-| something to do | Tasks, with a date if the note gives one | `--settle KEY=tasks:YYYY-MM-DD` |
+| something to do | its area, or Tasks where there are none, with a date if the note gives one | `--settle KEY=AREA:YYYY-MM-DD` |
+| something to buy or give, with no date | the wish list, if there is one | `--settle KEY=wishlist` |
 | something to read | Read | `--settle KEY=read` |
 | something to do every week | Routine, asking which days | `--add "TITLE" --repeat mon,thu`, then `KEY=done` |
 | a change to something already there, "move the website to Friday" | that change | make it, then `KEY=done` |
@@ -86,7 +88,7 @@ the project builds; do not fill it in yourself.
 **5. Act on the answers at once.**
 
 - A new item, or the first steps of a vague one:
-  `python scripts/reminders_sync.py --add "TITLE" --due YYYY-MM-DD --note "..."`
+  `python scripts/reminders_sync.py --add "TITLE" --due YYYY-MM-DD --list AREA --note "..."`
   Five at most in one check, unless the user asks for more. A title starts with a verb and
   names the thing. Give a date only if the user gave one or a deadline sets it. `--priority`
   is there when the user says so, and `--repeat mon,thu` puts something on Routine.

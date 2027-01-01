@@ -1,16 +1,16 @@
-"""Keep four Apple Reminders lists and the vault in step.
+"""Keep a set of Apple Reminders lists and the vault in step.
 
 The lists are yours: you write and tick them by hand, on the phone or the Mac, and they work
 with this script, Claude and GitHub all off.
 
     Inbox      quick notes, unsorted, until the next digest
     Routine    repeats on set days of the week
-    Tasks      one-off, with a date or without
+    Tasks      one-off, with a date or without. areas.json can split it: see AREAS below
     Read       saved to read
 
 While the Mac is awake, the sync:
 
-- adds every open loop to Tasks, or to Read if its category is reading, with its priority. The
+- adds every open loop to Tasks, or its area, or Read if its category is reading, with its priority. The
   note under it begins "Added by AI". A loop set to someday is parked: it stays in the vault.
 - leaves an item you wrote, or moved by hand, where you put it.
 - closes a loop when you tick its reminder, and reopens it when you untick it.
@@ -27,7 +27,7 @@ date that moved in the vault, becomes a question. A session asks it and passes o
 A session adds an item with --add, which refuses a title already open on any list but the Inbox:
 
     python scripts/reminders_sync.py --add "Call the bank" --due 2027-01-08 --note "Before noon."
-    python scripts/reminders_sync.py --add "Maths" --repeat mon,thu
+    python scripts/reminders_sync.py --add "Maths" --repeat mon,thu --until 2027-02-05
 
 The Inbox is the user's to fill and nothing leaves it by itself. /deep-check reads it with them,
 then settles each note as they answered, by the key --inbox prints beside it:
@@ -35,7 +35,7 @@ then settles each note as they answered, by the key --inbox prints beside it:
     python scripts/reminders_sync.py --inbox
     python scripts/reminders_sync.py --settle 1A2B3C4D=tasks:2027-01-08 5E6F7A8B=read 9C0D1E2F=drop
 
-tasks and read move the note to that list, with a date if one is given. done ticks it, for one
+tasks, read or the name of an area moves the note to that list, with a date if one is given. done ticks it, for one
 written into the vault or added as a routine. drop removes it.
 
 Only the lists named by BRAIN_REMINDERS_LISTS, "Inbox,Routine,Tasks,Read" unless set, are ever
@@ -72,6 +72,20 @@ STATE = HOME / "reminders.json"
 LOG = HOME / "reminders.log"
 LISTS = os.environ.get("BRAIN_REMINDERS_LISTS", "Inbox,Routine,Tasks,Read").split(",")
 INBOX, ROUTINE, TASKS, READ = LISTS
+
+# Tasks can be split into areas of life, in areas.json beside the state file. It is kept out of
+# the repository, since what someone files their life under is theirs:
+#
+#   {"areas": ["School", "Projects", "Wishlist"],     the lists, in place of Tasks
+#    "default": "Projects",                           for a category not named below
+#    "categories": {"education": "School", "purchases": "Wishlist"},
+#    "quiet": ["Wishlist"],                           kept out of the emails
+#    "dated": {"Wishlist": "Projects"}}               where one with a date goes instead
+AREAS = {"areas": [TASKS], "default": TASKS, "categories": {}, "quiet": [], "dated": {}}
+AREAS_FILE = HOME / "areas.json"
+if AREAS_FILE.is_file():
+    AREAS.update(json.loads(AREAS_FILE.read_text(encoding="utf-8")))
+    LISTS = [INBOX, ROUTINE, *AREAS["areas"], READ]
 # Where parked loops were kept until January 2027. Read while it is there, and never made.
 PARKED = "Someday"
 
@@ -253,7 +267,10 @@ def said(iso: str | None) -> str:
 
 def place(loop: dict) -> str:
     """The list a loop belongs on."""
-    return READ if loop["category"] == "reading" else TASKS
+    if loop["category"] == "reading":
+        return READ
+    area = AREAS["categories"].get(loop["category"], AREAS["default"])
+    return AREAS["dated"].get(area, area) if loop["due"] else area
 
 
 def plan(items: list[dict], loops: dict[str, dict], state: dict) -> dict:
@@ -371,8 +388,12 @@ def plan(items: list[dict], loops: dict[str, dict], state: dict) -> dict:
 # --- the copy of the list -----------------------------------------------------------------
 
 
-def snapshot(items: list[dict], links: dict, today: date) -> str:
-    """The lists as lists/to-do.md. A line that looks like a credential is not copied."""
+def snapshot(items: list[dict], links: dict, began: dict, today: date) -> str:
+    """The lists as lists/to-do.md. A line that looks like a credential is not copied.
+
+    `began` is the day each routine was first seen repeating. Its "since" is that day and not the
+    day it was written, or sessions from before it was a routine would count as missed.
+    """
     def line(i: dict) -> str:
         note = " ".join(i["body"].split())
         if looks_like_secret(f"{i['title']}\n{i['body']}"):
@@ -389,7 +410,9 @@ def snapshot(items: list[dict], links: dict, today: date) -> str:
             bits.append("repeats " + ", ".join(WEEKDAYS[n - 1].capitalize() for n in i["repeat"]))
         if i["priority"] and not i["done"]:
             bits.append(f"{i['priority']} priority")
-        bits.append(f"since {i['created']}")
+        if i["list"] in AREAS["areas"] and len(AREAS["areas"]) > 1:
+            bits.append(f"in {i['list']}")
+        bits.append(f"since {began.get(i['id']) or i['created']}")
         if i["id"] in links:
             bits.append(f"loop `{links[i['id']]['loop']}`")
         if note.startswith(BY_AI):
@@ -409,9 +432,15 @@ def snapshot(items: list[dict], links: dict, today: date) -> str:
            "# To-dos", "",
            "A copy of the lists in Apple Reminders, rewritten at each sync. Change them there: "
            "an edit here is lost.", ""]
-    for name in LISTS + ([PARKED] if any(i["list"] == PARKED for i in to_do) else []):
+    # Every area goes under Tasks, each line naming its own, so the emails read one list of work.
+    # A quiet one gets a heading of its own, which they pass over.
+    work = [a for a in AREAS["areas"] if a not in AREAS["quiet"]]
+    parts = [(INBOX, [INBOX]), (ROUTINE, [ROUTINE]), (TASKS, work), (READ, [READ])]
+    parts += [(a, [a]) for a in AREAS["quiet"]]
+    parts += [(PARKED, [PARKED])] * any(i["list"] == PARKED for i in to_do)
+    for name, lists in parts:
         out += [f"## {name}", ""]
-        out += [f"- [ ] {line(i)}" for i in to_do if i["list"] == name] or ["Nothing open."]
+        out += [f"- [ ] {line(i)}" for i in to_do if i["list"] in lists] or ["Nothing open."]
         out.append("")
     out += ["## Done in the last 30 days", ""]
     out += [f"- [x] {line(i)}" for i in done] or ["Nothing yet."]
@@ -423,8 +452,8 @@ def snapshot(items: list[dict], links: dict, today: date) -> str:
 
 def load_state() -> dict:
     if STATE.is_file():
-        return json.loads(STATE.read_text(encoding="utf-8"))
-    return {"links": {}, "declined": [], "lists": []}
+        return {"routines": {}, **json.loads(STATE.read_text(encoding="utf-8"))}
+    return {"links": {}, "declined": [], "lists": [], "routines": {}}
 
 
 def save_state(state: dict) -> None:
@@ -459,6 +488,9 @@ def sync(push: bool, dry: bool, today: date) -> list[dict]:
         refresh()
         state = load_state()
         items = [] if dry and not state["lists"] else read_lists(state)
+        for i in items:
+            if i["list"] == ROUTINE and i["repeat"] and not i["done"]:
+                state["routines"].setdefault(i["id"], today.isoformat())
         p = plan(items, read_loops(), state)
         if dry:
             for kind, stem, due in p["vault"]:
@@ -476,7 +508,7 @@ def sync(push: bool, dry: bool, today: date) -> list[dict]:
         done = [write_loop(kind, stem, due, today) for kind, stem, due in p["vault"]]
         page = COPY / SNAPSHOT
         page.parent.mkdir(exist_ok=True)
-        page.write_text(snapshot(items, p["links"], today), encoding="utf-8")
+        page.write_text(snapshot(items, p["links"], state["routines"], today), encoding="utf-8")
         if save("From Reminders: " + ("; ".join(done) if done else "the list")):
             for line in done:
                 print(f"  {line}")
@@ -544,7 +576,7 @@ def answer(keys: list[str], yes: bool, push: bool, today: date) -> None:
 
 
 def add(title: str, due: str | None, time: str | None, note: str, priority: str,
-        where: str | None, repeat: list[int], today: date) -> None:
+        where: str | None, repeat: list[int], until: str | None, today: date) -> None:
     if any(not i["done"] and i["list"] != INBOX and same(i["title"], title)
            for i in read_lists(load_state())):
         print(f"  already on a list: {title}")
@@ -554,11 +586,12 @@ def add(title: str, due: str | None, time: str | None, note: str, priority: str,
         due = next(d.isoformat() for n in range(1, 8)
                    if (d := today + timedelta(days=n)).isoweekday() % 7 + 1 in repeat)
     # A routine belongs to the day, so it gets no hour and no alert unless one is given.
-    where, time = where or (ROUTINE if repeat else TASKS), time or (None if repeat else ALERT["morning"])
+    where, time = where or (ROUTINE if repeat else AREAS["default"]), time or (None if repeat else ALERT["morning"])
     bridge("add", items=[{"title": title, "due": due, "time": time, "priority": priority,
-                          "list": where, "repeat": repeat, "body": f"{BY_AI}. {note}".strip()}])
+                          "list": where, "repeat": repeat, "until": until, "body": f"{BY_AI}. {note}".strip()}])
     print(f"  added to {where}: {title}" + (f", {said(due)}" if due else "")
-          + (", then every " + ", ".join(WEEKDAYS[n - 1].capitalize() for n in repeat) if repeat else ""))
+          + (", then every " + ", ".join(WEEKDAYS[n - 1].capitalize() for n in repeat) if repeat else "")
+          + (f", until {said(until)}" if repeat and until else ""))
 
 
 def waiting(items: list[dict]) -> dict[str, dict]:
@@ -583,17 +616,19 @@ def show_inbox() -> None:
 def settle(answers: list[str]) -> None:
     """File each Inbox note the way the user answered. Checks them all before doing any."""
     notes, steps = waiting(read_lists(load_state())), []
+    to_list = {n.lower(): n for n in (*AREAS["areas"], READ)}
     for a in answers:
         key, _, what = a.partition("=")
         what, _, due = what.partition(":")
         if key not in notes:
             raise Stop(f"{key} is not in the Inbox. Run --inbox again.")
-        if what not in ("tasks", "read", "done", "drop") or (due and what != "tasks"):
-            raise Stop(f"{a}: say tasks, tasks:YYYY-MM-DD, read, done or drop.")
+        if what not in (*to_list, "done", "drop") or (due and what in ("done", "drop")):
+            raise Stop(f"{a}: say {', '.join(to_list)}, each with :YYYY-MM-DD if it has a date, "
+                       "or done or drop.")
         steps.append((notes[key], what, date.fromisoformat(due).isoformat() if due else ""))
     for i, what, due in steps:
-        if what in ("tasks", "read"):
-            to = TASKS if what == "tasks" else READ
+        if what in to_list:
+            to = to_list[what]
             bridge("move", moves=[{"id": i["id"], "list": to}])
             if due:
                 bridge("redate", id=i["id"], due=due, time=i["time"] or ALERT["morning"])
@@ -623,7 +658,7 @@ def install(push: bool) -> None:
         "Label": LABEL, "ProgramArguments": args, "StartInterval": EVERY, "RunAtLoad": True,
         "StandardOutPath": str(LOG), "StandardErrorPath": str(LOG),
         "EnvironmentVariables": {"PATH": "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin",
-                                 "BRAIN_REMINDERS_LISTS": ",".join(LISTS)},
+                                 "BRAIN_REMINDERS_LISTS": ",".join((INBOX, ROUTINE, TASKS, READ))},
     }))
     r = subprocess.run(["launchctl", "bootstrap", f"gui/{os.getuid()}", str(AGENT)],
                        capture_output=True, text=True)
@@ -658,9 +693,11 @@ def main() -> None:
     ap.add_argument("--due", type=lambda s: date.fromisoformat(s).isoformat(), help="for --add")
     ap.add_argument("--time", help="for --add, HH:MM")
     ap.add_argument("--repeat", type=days, default=[], help="for --add: weekdays, such as mon,thu")
+    ap.add_argument("--until", type=lambda s: date.fromisoformat(s).isoformat(),
+                    help="for --repeat: the last day")
     ap.add_argument("--note", default="", help="for --add")
     ap.add_argument("--priority", choices=RANKS, default="", help="for --add")
-    ap.add_argument("--list", choices=LISTS, help="for --add: Tasks unless given, or Routine with --repeat")
+    ap.add_argument("--list", choices=LISTS, help="for --add: the default area unless given, or Routine with --repeat")
     args = ap.parse_args()
     if sys.platform != "darwin":
         sys.exit("Reminders needs a Mac.")
@@ -683,7 +720,8 @@ def main() -> None:
             if args.settle:
                 return settle(args.settle)
             if args.add:
-                return add(args.add, args.due, args.time, args.note, args.priority, args.list, args.repeat, today)
+                return add(args.add, args.due, args.time, args.note, args.priority, args.list, args.repeat, args.until,
+                           today)
             if args.approve or args.decline:
                 return answer(args.approve or args.decline, bool(args.approve), args.push, today)
             questions = sync(args.push, args.dry_run, today)

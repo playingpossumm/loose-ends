@@ -291,14 +291,14 @@ it at the next drain.
 ## Your lists in Apple Reminders
 
 Your to-dos live in Apple Reminders, where you type them, tick them and get their alerts on the
-phone with nothing here running. While the Mac is awake, `scripts/reminders_sync.py` keeps four
+phone with nothing here running. While the Mac is awake, `scripts/reminders_sync.py` keeps the
 lists and the vault in step every 30 minutes.
 
 | List | Holds |
 |---|---|
 | Inbox | quick notes, unsorted, until the Sunday digest |
 | Routine | what repeats, on set days of the week |
-| Tasks | one-off, with a date or without |
+| Tasks | one-off, with a date or without. It can be split into areas, such as School and Projects |
 | Read | articles and books saved to read |
 
 | You | Then |
@@ -331,6 +331,9 @@ which is given in
 ## Changelog
 
 ### 2027-01-01
+- Tasks can be split into areas of life, each a list of its own, set in a file kept out of the
+  repository. One can be quiet, such as a wish list, and is left out of the emails.
+- A routine can end on a date, and is counted from the day it began to repeat.
 - An Inbox list in Reminders takes quick notes, and `/deep-check` digests it on Sunday. Nothing
   leaves it without an answer, and This Week says how many notes are waiting.
 - Both emails have a new look and a neutral heading that names no task. The twice-weekly one,

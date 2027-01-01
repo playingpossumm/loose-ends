@@ -324,7 +324,7 @@ def build(day: date) -> tuple[str, str, str]:
         for r in routine:
             went = past[r["title"]]
             dots = "".join(f"<span style='color:{NAVY if done else '#c3c9d0'}'>{'&#9679;' if done else '&#9675;'}</span>"
-                           for _, done in went[-12:]) or f"<span style='font:400 14px {SANS};color:{MUTE}'>New</span>"
+                           for _, done in went[-10:]) or f"<span style='font:400 14px {SANS};color:{MUTE}'>New</span>"
             count = f"{sum(done for _, done in went)} of {len(went)}" if went else ""
             # One left from an earlier day is still waiting to be ticked.
             n = r["next"]
@@ -336,8 +336,8 @@ def build(day: date) -> tuple[str, str, str]:
                      f"<td style='{cell}font:400 14px {SANS};color:{MUTE};text-align:right'>{when}</td></tr>")
             words.append(f"  {r['title']}: {count + ' done, ' if count else 'new, '}next {when.lower() if when in ('Today', 'Tomorrow') else when}")
         note = f"<div style='font:400 14px/1.5 {SANS};color:{INK};margin:-2px 0 12px'>{esc(line)}</div>" if line else ""
-        parts.append(("Routine", note + TABLE + head_row(("Session", "left"), ("Last 4 weeks", "left"),
-                                                         ("Done", "left"), ("Next", "right")) + rows + "</table>"))
+        parts.append(("Routine", note + TABLE + head_row(("Session", "left"), ("Recent", "left"),
+                                                         ("4 weeks", "left"), ("Next", "right")) + rows + "</table>"))
         text += ["ROUTINE"] + [f"  {line}"] * bool(line) + words + [""]
     if reading:
         cell = f"padding:11px 0;border-bottom:1px solid {HAIR};"

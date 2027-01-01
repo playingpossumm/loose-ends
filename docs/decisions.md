@@ -576,3 +576,11 @@ Reminders, unsorted, and `/deep-check` goes through them with the user on Sunday
 compile is not given them: in 73 runs to December it filed none of the phone notes by itself, since
 most of them needed an answer, and the user wanted time to digest them rather than to have them
 filed. So writing one down takes seconds, and deciding what it is waits for the day set aside.
+
+### Added 2027-01-01: Tasks in areas
+
+Tasks can be split into lists by area of life. The first split, by date, failed because it was not
+aimed at anything the user thinks in, and not because there were several lists. The areas are set
+in a file on the Mac rather than in this repository, since what someone files their life under is
+theirs. The copy in the vault keeps them all under Tasks, so the emails and `/brief` read one list
+of work and need to know nothing of them.

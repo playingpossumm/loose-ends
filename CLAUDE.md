@@ -195,7 +195,7 @@ Reminders, and their choice stands: never set it back.
 
 ## The lists in Reminders
 
-The user's to-dos live in Apple Reminders, in four lists by type, and
+The user's to-dos live in Apple Reminders, in lists by type, and
 `scripts/reminders_sync.py` keeps them in step with the vault while the Mac is awake. The user
 writes them by hand, and they have to work with you switched off.
 
@@ -203,8 +203,13 @@ writes them by hand, and they have to work with you switched off.
 |---|---|
 | Inbox | quick notes, unsorted, until the Sunday digest |
 | Routine | what repeats, on set days of the week |
-| Tasks | one-off, with a date or without |
+| Tasks | one-off, with a date or without. The user may split it into areas of life |
 | Read | saved to read: loops with `category: reading` |
+
+The areas are in `~/Library/Application Support/loose-ends/areas.json`: their names, which
+`category:` goes to which, and which are quiet, such as a wish list. Read it before adding
+anything, and use `--list` to put an item in its area. In `lists/to-do.md` they all sit under
+`Tasks`, each line naming its own.
 
 A `someday` loop is parked: it stays in the vault, off the phone, and comes up in `/deep-check`.
 
