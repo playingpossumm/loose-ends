@@ -195,18 +195,21 @@ Reminders, and their choice stands: never set it back.
 
 ## The lists in Reminders
 
-The user's to-dos live in Apple Reminders, in three lists by timeline, and
+The user's to-dos live in Apple Reminders, in three lists by type, and
 `scripts/reminders_sync.py` keeps them in step with the vault while the Mac is awake. The user
 writes them by hand, and they have to work with you switched off.
 
 | List | Holds |
 |---|---|
-| To-Do | due within three weeks, or late, and whatever the user writes there |
-| Later | has a date further out |
-| Someday | has no date, or is set to `someday` |
+| Routine | what repeats, on set days of the week |
+| Tasks | one-off, with a date or without |
+| Read | saved to read: loops with `category: reading` |
 
-- **You may add to them**, with `--add`. The sync adds every open loop by itself, and moves the
-  items it added as their dates come nearer.
+A `someday` loop is parked: it stays in the vault, off the phone, and comes up in `/deep-check`.
+
+- **You may add to them**, with `--add`, and `--repeat mon,thu` for a routine. The sync adds
+  every open loop by itself.
+- **A routine is not a loop.** It never closes and never goes in the vault beyond the copy.
 - **You must ask before you change, tick, remove or replace anything on them.** The sync turns
   each such change into a question: `--questions` prints them, `--approve` and `--decline`
   carry the answer. Never write to Reminders any other way.
@@ -225,7 +228,7 @@ writes them by hand, and they have to work with you switched off.
 | `/ingest-all` | the same across the whole inbox, planned and approved as one batch |
 | `/ask` | synthesised answer with citations and a coverage note |
 | `/close` | produce the artifact that finishes one loop, then file the loop |
-| `/brief` | the periodic report |
+| `/brief` | sort every open task into the 2x2 of This Week, the twice-weekly email |
 | `/deep-check` | the two-weekly review of the Reminders lists and the vault together |
 | `/lint` | contradictions, staleness, orphans, citation validity |
 | `/bootstrap` | interview the user and fill `mem/` |

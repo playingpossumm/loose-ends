@@ -34,7 +34,8 @@ from email.message import EmailMessage
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from send_brief import CSS, REQUIRED, ROOT, VAULT, load_env  # noqa: E402
+import week_email as look  # noqa: E402
+from send_brief import REQUIRED, ROOT, VAULT, load_env  # noqa: E402
 
 
 def read_dated() -> list[dict]:
@@ -97,16 +98,6 @@ def link_of(text: str) -> str:
     """The first URL on the page, so a reminder to read something includes the thing."""
     m = LINK.search(text)
     return next((g for g in m.groups() if g), "") if m else ""
-
-
-def fmt_date(d: date, today: date) -> str:
-    """A date spelled the way the brief spells one: day name, day, month.
-
-    The year only when the item falls outside this one. An ISO date is unambiguous but reads
-    like a log line, and the reader is the same person reading the brief on Monday.
-    """
-    stem = f"{d.strftime('%A')} {d.day} {d.strftime('%B')}"
-    return stem if d.year == today.year else f"{stem} {d.year}"
 
 
 def window_of(text: str, due: date, today: date) -> str:
@@ -187,81 +178,45 @@ def buckets(items: list[dict], today: date, window: str) -> dict[str, list[dict]
     Due tomorrow was carried here until 13 September and now appears only in the brief.
     """
     items = [i for i in items if i["window"] == window]
-    overdue = [i for i in items if (today - i["due"]).days in OVERDUE_STEPS]
+    now = [i for i in items if i["due"] == today]
+    # One task reaching a step, or falling due, is what sends the email. It then lists everything
+    # late, up to the last reminder, so the count at the top is the whole count.
+    overdue = [i for i in items if 0 < (today - i["due"]).days <= OVERDUE_NAG_DAYS]
+    if not now and not any((today - i["due"]).days in OVERDUE_STEPS for i in overdue):
+        overdue = []
     for i in overdue:
         i["final"] = (today - i["due"]).days == OVERDUE_NAG_DAYS
     return {
-        "Due today": [i for i in items if i["due"] == today],
+        "Due today": now,
         "Overdue": sorted(overdue, key=lambda i: i["due"]),
     }
 
 
 def render(groups: dict[str, list[dict]], today: date) -> tuple[str, str, str]:
-    """Returns subject, plain text, html.
+    """Returns subject, plain text, html, in the look of This Week (week_email.py).
 
-    Headings and dates follow the brief: a date is "Sunday 13 September", the em dash after
-    a title is a separator and the only one on the line, and nothing here explains the
-    system's own reasoning back to the reader.
-
-    The HTML uses the same heading levels the brief's stylesheet is built around: h2 for a
-    section, h4 for an entry. h3 is a small grey divider in that stylesheet, so an entry
-    titled with one renders as a caption.
+    The heading and subject are neutral, a count and no task's name. Each task keeps its one-line
+    summary under it here, since there are few of them and something to read comes with its link.
     """
-    # Lead on whatever is late; a passed date outranks one that has only just arrived.
-    lead = groups["Overdue"] or groups["Due today"]
-    total = sum(len(v) for v in groups.values())
-    prefix = "Still open" if groups["Overdue"] else "Due today"
-    subject = (f"{prefix}: {lead[0]['title']}"
-               + (f" (+{total - 1} more)" if total > 1 else ""))
+    late, now = groups["Overdue"], groups["Due today"]
+    top = "Clear the backlog" if len(late) >= 3 else "Catch up" if late else "Due today"
+    counts = [f"{len(late)} late"] * bool(late) + [f"{len(now)} due today"] * bool(now)
+    under = ", ".join(counts) + "."
+    subject = f"{top}: {under[:-1]}" if late else under[:-1].capitalize()
 
-    # The brief's title line, minus the word "Brief": full day name, full month, year.
-    dateline = f"{today.strftime('%A')}, {today.day} {today.strftime('%B')} {today.year}"
-    text, html = [dateline, ""], [f"<h1>{dateline}</h1>"]
-    for name, items in groups.items():
-        if not items:
-            continue
-        heading = "Due today" if name == "Due today" else "Past its date, still open"
-        text.append(heading.upper())
-        html.append(f"<h2>{heading}</h2>")
-        for i in items:
-            overdue_by = (today - i["due"]).days
-            stamp = fmt_date(i["due"], today)
-            if overdue_by > 0:
-                stamp += f", {overdue_by} day{'s' if overdue_by != 1 else ''} ago"
-            # A full stop, not a second dash. One em dash per line, after the title, and
-            # "Sunday 30 August, 14 days ago, last reminder" is three flat clauses.
-            last = ". Last reminder." if i.get("final") else ""
-            text += [f"  {i['title']} {chr(8212)} {stamp}{last}"]
-            if i["body"]:
-                text.append(f"    {i['body']}")
-            if i["link"]:
-                text.append(f"    {i['link']}")
-            text.append("")
-            head = (f"<a href='{i['link']}'>{i['title']}</a>" if i["link"] else i["title"])
-            when_html = stamp + (". <strong>Last reminder.</strong>" if i.get("final") else "")
-            html.append(
-                f"<h4>{head}</h4><p><span class='when'>{when_html}</span>"
-                + (f"<br>{i['body']}" if i["body"] else "") + "</p>"
-            )
-        text.append("")
-
-    if any(i.get("final") for v in groups.values() for i in v):
-        note = (f"Last reminder at {OVERDUE_NAG_DAYS} days overdue. "
-                f"The brief takes it from here: drop it, set a new date, or do it.")
-        text += [note, ""]
-        html.append(f"<p><em>{note}</em></p>")
-
-    text.append("Tick it off in the Telegram checklist, or run /close to drop it with a reason.")
-    html.append("<p class='foot'>Tick it off in the Telegram checklist, or run "
-                "<code>/close</code> to drop it with a reason.</p>")
-
-    page = (
-        f"<!doctype html><html><head><meta charset='utf-8'>"
-        f"<meta name='viewport' content='width=device-width,initial-scale=1'>"
-        f"<style>{CSS} .when{{color:#8a929c;font-size:13px}}</style></head>"
-        f"<body><div class='wrap'><div class='card'>{''.join(html)}</div></div></body></html>"
-    )
-    return subject, "\n".join(text), page
+    dateline = f"Today, {look.long(today)}"
+    text, rows = [dateline, "", top, under, ""], ""
+    for i in late + now:
+        text.append(f"  {i['title']}: {look.short(i['due'], today)}, {look.status(i['due'], today)}")
+        text += [f"    {x}" for x in (i["body"], i["link"]) if x]
+        rows += look.task_row(i, today, i["body"])
+    foot = "Tick or change anything in Reminders."
+    if any(i.get("final") for i in late):
+        foot += f" This is the last reminder for anything {OVERDUE_NAG_DAYS} days late."
+    table = (look.TABLE + look.head_row(("Task", "left"), ("Due", "left"), ("Status", "right"))
+             + rows + "</table>")
+    return subject, "\n".join(text + ["", foot]), look.page(
+        dateline.replace(", ", " &nbsp;|&nbsp; ", 1), top, under, look.section(0, "", table), foot)
 
 
 # Which window last went out, and on what date. Local state, like .last-brief beside it.

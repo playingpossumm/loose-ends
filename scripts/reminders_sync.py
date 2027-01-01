@@ -3,16 +3,15 @@
 The lists are yours: you write and tick them by hand, on the phone or the Mac, and they work
 with this script, Claude and GitHub all off.
 
-    To-Do      due in the next three weeks, or late, and whatever you write there
-    Later      has a date further out
-    Someday    has no date, or is set to someday
+    Routine    repeats on set days of the week
+    Tasks      one-off, with a date or without
+    Read       saved to read
 
 While the Mac is awake, the sync:
 
-- adds every open loop to the list its date puts it on, with the loop's priority. The note
-  under it begins "Added by AI".
-- moves an item it added up a list as its date comes nearer. One you wrote, or moved by hand,
-  stays where you put it.
+- adds every open loop to Tasks, or to Read if its category is reading, with its priority. The
+  note under it begins "Added by AI". A loop set to someday is parked: it stays in the vault.
+- leaves an item you wrote, or moved by hand, where you put it.
 - closes a loop when you tick its reminder, and reopens it when you untick it.
 - follows a date or a priority you change in Reminders.
 - saves a copy of the lists to lists/to-do.md in the vault, for the brief and /deep-check.
@@ -27,8 +26,9 @@ date that moved in the vault, becomes a question. A session asks it and passes o
 A session adds an item with --add, which refuses a title already open on any of the three:
 
     python scripts/reminders_sync.py --add "Call the bank" --due 2027-01-08 --note "Before noon."
+    python scripts/reminders_sync.py --add "Maths" --repeat mon,thu
 
-Only the three lists named by BRAIN_REMINDERS_LISTS, "To-Do,Later,Someday" unless set, are ever
+Only the three lists named by BRAIN_REMINDERS_LISTS, "Routine,Tasks,Read" unless set, are ever
 read. No model is involved. The script works in its own copy of the vault, in
 ~/Library/Application Support/loose-ends, so it cannot collide with a session's edits, and it
 saves to the vault the way the GitHub jobs do, by commit and push. Without --push it changes
@@ -60,8 +60,10 @@ HOME = Path(os.environ.get("BRAIN_SYNC_HOME",
 COPY = HOME / "vault"
 STATE = HOME / "reminders.json"
 LOG = HOME / "reminders.log"
-LISTS = os.environ.get("BRAIN_REMINDERS_LISTS", "To-Do,Later,Someday").split(",")
-NOW, LATER, SOMEDAY = LISTS
+LISTS = os.environ.get("BRAIN_REMINDERS_LISTS", "Routine,Tasks,Read").split(",")
+ROUTINE, TASKS, READ = LISTS
+# Where parked loops were kept until January 2027. Read while it is there, and never made.
+PARKED = "Someday"
 
 # telegram_checklist reads this when imported, so it is set first: the copy, never the vault a
 # session may be editing.
@@ -75,14 +77,14 @@ AGENT = Path.home() / "Library" / "LaunchAgents" / f"{LABEL}.plist"
 EVERY = 30 * 60
 
 SNAPSHOT = "lists/to-do.md"
-# What goes on the first list: as far ahead as the brief's Soon section looks.
-AHEAD = timedelta(days=21)
 # Done items stay in the copy this long. They stay in Reminders until you clear them.
 KEEP_DONE = timedelta(days=30)
 # When the phone alerts. The same hours as the reminder emails.
 ALERT = {"morning": "07:00", "evening": "19:30"}
 
 RANKS = ("high", "medium", "low")
+
+WEEKDAYS = ("sun", "mon", "tue", "wed", "thu", "fri", "sat")  # 1 to 7, as EventKit counts
 
 BY_AI = "Added by AI"
 TICK_NOTE = "Ticked in Reminders."
@@ -169,6 +171,7 @@ def read_loops() -> dict[str, dict]:
             out[p.stem] = {
                 "open": folder == tc.OPEN, "status": tc.field(text, "status"),
                 "title": tc.field(text, "title") or p.stem, "summary": tc.field(text, "summary"),
+                "category": tc.field(text, "category"),
                 "due": due if re.fullmatch(r"\d{4}-\d{2}-\d{2}", due) else None,
                 "nudge": tc.field(text, "nudge") or "morning",
                 "priority": rank if (rank := tc.field(text, "priority")) in RANKS else "",
@@ -238,14 +241,12 @@ def said(iso: str | None) -> str:
     return f"{d.day} {d:%B %Y}"
 
 
-def place(status: str, due: str | None, today: date) -> str:
-    """The list something belongs on."""
-    if status == "someday" or not due:
-        return SOMEDAY
-    return NOW if date.fromisoformat(due) <= today + AHEAD else LATER
+def place(loop: dict) -> str:
+    """The list a loop belongs on."""
+    return READ if loop["category"] == "reading" else TASKS
 
 
-def plan(items: list[dict], loops: dict[str, dict], state: dict, today: date) -> dict:
+def plan(items: list[dict], loops: dict[str, dict], state: dict) -> dict:
     """What a sync would do. Reads its arguments and changes nothing.
 
     state["links"] ties a reminder's id to its loop, with the date and priority both had when
@@ -260,7 +261,7 @@ def plan(items: list[dict], loops: dict[str, dict], state: dict, today: date) ->
     # A reminder you wrote for something the vault also has is tied to it, not added twice.
     tied = {link["loop"] for link in links.values()}
     new = [(s, l) for s, l in loops.items()
-           if l["open"] and l["status"] in ("open", "someday") and s not in tied]
+           if l["open"] and l["status"] == "open" and s not in tied]
     for stem, loop in sorted(new, key=lambda x: (x[1]["due"] or "9999", x[1]["title"])):
         mine = next((i for i in items if not i["done"] and i["id"] not in links
                      and same(i["title"], loop["title"])), None)
@@ -269,13 +270,14 @@ def plan(items: list[dict], loops: dict[str, dict], state: dict, today: date) ->
                                  "list": mine["list"], "stay": True}
         else:
             adds.append({"loop": stem, "title": loop["title"], "due": loop["due"],
-                         "list": place(loop["status"], loop["due"], today),
+                         "list": place(loop),
                          "priority": loop["priority"],
                          "time": ALERT.get(loop["nudge"], ALERT["morning"]),
                          "body": f"{BY_AI}, from your vault. {loop['summary']}".strip()})
 
     # Half the items gone at once is iCloud not having caught up, not you deleting them all.
-    live = [r for r, l in links.items() if loops.get(l["loop"], {}).get("open") and not l.get("gone")]
+    live = [r for r, l in links.items() if not l.get("gone")
+            and (loop := loops.get(l["loop"])) and loop["open"] and loop["status"] == "open"]
     lost = [r for r in live if r not in by_id]
     if len(lost) >= 3 and len(lost) * 2 >= len(live):
         raise Stop(f"{len(lost)} of {len(live)} linked reminders are missing at once. Nothing was "
@@ -290,7 +292,7 @@ def plan(items: list[dict], loops: dict[str, dict], state: dict, today: date) ->
         title = loop["title"] if loop else (item or {}).get("title", stem)
         if item is None:
             link["gone"] = True
-            if loop and loop["open"]:
+            if loop and loop["open"] and loop["status"] == "open":
                 ask(f"drop:{stem}", rid, f"You deleted {title} from Reminders. Drop it in the "
                     "vault too?", vault=("drop", stem, None))
             continue
@@ -317,13 +319,17 @@ def plan(items: list[dict], loops: dict[str, dict], state: dict, today: date) ->
             continue
         link["done"] = False
 
-        status = loop["status"]
         theirs, ours, agreed = item["due"], loop["due"], link["due"]
+        # A date you put on something parked takes it up again. Otherwise it leaves the phone.
+        if loop["status"] != "open" and not (theirs and ours == agreed and theirs != ours):
+            ask(f"park:{stem}", rid, f"{title} is parked in the vault. Take it off your phone?",
+                op="remove")
+            continue
         if theirs == ours:
             link["due"] = ours
         elif ours == agreed and theirs:
             vault.append(("move", stem, theirs))
-            link["due"], status = theirs, "open"
+            link["due"] = theirs
         elif ours == agreed:
             ask(f"undate:{stem}:{ours}", rid, f"You took the date off {title} in Reminders. Take "
                 f"{said(ours)} off it in the vault too?", vault=("move", stem, None))
@@ -343,9 +349,7 @@ def plan(items: list[dict], loops: dict[str, dict], state: dict, today: date) ->
                 f"Reminders and {ours_p or 'no'} priority in the vault. Change Reminders?",
                 op="rank", priority=ours_p)
 
-        # By the date on the reminder, which is the one you see. While the vault disagrees with
-        # it, being set to someday there does not move the item: that waits for your answer.
-        want = place(status if theirs == ours else "open", theirs, today)
+        want = place(loop)
         if item["list"] != link.get("list", item["list"]):
             link["stay"] = True
         elif want != item["list"] and not link.get("stay"):
@@ -366,8 +370,13 @@ def snapshot(items: list[dict], links: dict, today: date) -> str:
         bits = [i["title"]]
         if i["done"]:
             bits.append(f"done {i['done_on']}")
+            # Which session a tick was for, since one can be ticked a day late.
+            if i["list"] == ROUTINE and i["due"]:
+                bits.append(f"for {i['due']}")
         elif i["due"]:
             bits.append(f"due {i['due']}")
+        if i["repeat"]:
+            bits.append("repeats " + ", ".join(WEEKDAYS[n - 1].capitalize() for n in i["repeat"]))
         if i["priority"] and not i["done"]:
             bits.append(f"{i['priority']} priority")
         bits.append(f"since {i['created']}")
@@ -388,7 +397,7 @@ def snapshot(items: list[dict], links: dict, today: date) -> str:
            "# To-dos", "",
            "A copy of the lists in Apple Reminders, rewritten at each sync. Change them there: "
            "an edit here is lost.", ""]
-    for name in LISTS:
+    for name in LISTS + ([PARKED] if any(i["list"] == PARKED for i in to_do) else []):
         out += [f"## {name}", ""]
         out += [f"- [ ] {line(i)}" for i in to_do if i["list"] == name] or ["Nothing open."]
         out.append("")
@@ -416,7 +425,8 @@ def save_state(state: dict) -> None:
 def read_lists(state: dict) -> list[dict]:
     """Every item on the three lists. Each list is made once; one that is missing later is an
     error, since making it again would hide that it was renamed or deleted."""
-    items = bridge("read", create=[n for n in LISTS if n not in state["lists"]])["items"]
+    items = bridge("read", create=[n for n in LISTS if n not in state["lists"]],
+                   also=[PARKED])["items"]
     if state["lists"] != LISTS:
         state["lists"] = list(LISTS)
         save_state(state)
@@ -428,7 +438,7 @@ def look(today: date) -> tuple[list[dict], dict, dict]:
     refresh()
     state = load_state()
     items = read_lists(state)
-    return items, state, plan(items, read_loops(), state, today)
+    return items, state, plan(items, read_loops(), state)
 
 
 def sync(push: bool, dry: bool, today: date) -> list[dict]:
@@ -437,7 +447,7 @@ def sync(push: bool, dry: bool, today: date) -> list[dict]:
         refresh()
         state = load_state()
         items = [] if dry and not state["lists"] else read_lists(state)
-        p = plan(items, read_loops(), state, today)
+        p = plan(items, read_loops(), state)
         if dry:
             for kind, stem, due in p["vault"]:
                 print(f"  vault: {kind} {stem}{f' {due}' if due else ''}")
@@ -484,7 +494,7 @@ def sync(push: bool, dry: bool, today: date) -> list[dict]:
 
 def answer(keys: list[str], yes: bool, push: bool, today: date) -> None:
     """Carry out the questions said yes to, or stop asking the ones said no to."""
-    items, state, p = look(today)
+    _, state, p = look(today)
     open_now = {q["key"]: q for q in p["questions"]}
     for key in keys:
         q = open_now.get(key)
@@ -507,16 +517,7 @@ def answer(keys: list[str], yes: bool, push: bool, today: date) -> None:
             print(f"  {line}")
         else:
             link = state["links"].setdefault(q["id"], dict(p["links"][q["id"]]))
-            if q["op"] == "redate" and not q["due"]:
-                # Reminders lets no script take a date off, so the item is added again without
-                # one, and the dated copy goes only once that is there.
-                old = next(i for i in items if i["id"] == q["id"])
-                new = bridge("add", items=[{**old, "due": None}])["ids"][0]
-                link["due"] = None
-                state["links"][new] = state["links"].pop(q["id"])
-                save_state(state)
-                bridge("remove", id=q["id"])
-            elif q["op"] == "redate":
+            if q["op"] == "redate":
                 bridge("redate", id=q["id"], due=q["due"], time=q["time"])
                 link["due"] = q["due"]
             elif q["op"] == "rank":
@@ -530,16 +531,29 @@ def answer(keys: list[str], yes: bool, push: bool, today: date) -> None:
             print(f"  done in Reminders: {key}")
 
 
-def add(title: str, due: str | None, time: str, note: str, priority: str, where: str | None,
-        today: date) -> None:
+def add(title: str, due: str | None, time: str | None, note: str, priority: str,
+        where: str | None, repeat: list[int], today: date) -> None:
     if any(not i["done"] and same(i["title"], title) for i in read_lists(load_state())):
         print(f"  already on a list: {title}")
         return
-    # With no date it goes on the first list, as if written there by hand.
-    where = where or (place("open", due, today) if due else NOW)
+    if repeat and not due:
+        # The first of its days after today. isoweekday counts Sunday as 7, EventKit as 1.
+        due = next(d.isoformat() for n in range(1, 8)
+                   if (d := today + timedelta(days=n)).isoweekday() % 7 + 1 in repeat)
+    # A routine belongs to the day, so it gets no hour and no alert unless one is given.
+    where, time = where or (ROUTINE if repeat else TASKS), time or (None if repeat else ALERT["morning"])
     bridge("add", items=[{"title": title, "due": due, "time": time, "priority": priority,
-                          "list": where, "body": f"{BY_AI}. {note}".strip()}])
-    print(f"  added to {where}: {title}" + (f", {said(due)}" if due else ""))
+                          "list": where, "repeat": repeat, "body": f"{BY_AI}. {note}".strip()}])
+    print(f"  added to {where}: {title}" + (f", {said(due)}" if due else "")
+          + (", then every " + ", ".join(WEEKDAYS[n - 1].capitalize() for n in repeat) if repeat else ""))
+
+
+def days(text: str) -> list[int]:
+    """"mon,thu" as the numbers EventKit counts weekdays by."""
+    try:
+        return sorted(WEEKDAYS.index(d.strip().lower()[:3]) + 1 for d in text.split(","))
+    except ValueError:
+        raise argparse.ArgumentTypeError("weekdays with commas between, such as mon,thu") from None
 
 
 # --- the schedule -------------------------------------------------------------------------
@@ -585,10 +599,11 @@ def main() -> None:
     g.add_argument("--scheduled", action="store_true", help=argparse.SUPPRESS)
     ap.add_argument("--push", action="store_true", help="save to the vault on GitHub")
     ap.add_argument("--due", type=lambda s: date.fromisoformat(s).isoformat(), help="for --add")
-    ap.add_argument("--time", default=ALERT["morning"], help="for --add, HH:MM")
+    ap.add_argument("--time", help="for --add, HH:MM")
+    ap.add_argument("--repeat", type=days, default=[], help="for --add: weekdays, such as mon,thu")
     ap.add_argument("--note", default="", help="for --add")
     ap.add_argument("--priority", choices=RANKS, default="", help="for --add")
-    ap.add_argument("--list", choices=LISTS, help="for --add; by its date unless given")
+    ap.add_argument("--list", choices=LISTS, help="for --add: Tasks unless given, or Routine with --repeat")
     args = ap.parse_args()
     if sys.platform != "darwin":
         sys.exit("Reminders needs a Mac.")
@@ -607,7 +622,7 @@ def main() -> None:
         with (HOME / "lock").open("w") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
             if args.add:
-                return add(args.add, args.due, args.time, args.note, args.priority, args.list, today)
+                return add(args.add, args.due, args.time, args.note, args.priority, args.list, args.repeat, today)
             if args.approve or args.decline:
                 return answer(args.approve or args.decline, bool(args.approve), args.push, today)
             questions = sync(args.push, args.dry_run, today)

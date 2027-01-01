@@ -128,13 +128,13 @@ channels do different things on purpose.
 .venv\Scripts\python.exe scripts/send_brief.py
 ```
 
-The script sends the most recent file in `briefs/` to exactly one address, the one in
+The script sends This Week, built by `week_email.py`, to exactly one address, the one in
 `BRAIN_EMAIL_TO`. There is no recipient argument, deliberately: the vault drafts emails to
 other people, and no code path exists that could transmit one.
 
 It goes out flagged **high priority**, with the `Importance: High` and `X-Priority` headers
-set. The subject is the brief's own H1, so the inbox line matches the page and reads
-`Morning Brief — Monday, 14 September 2026`, or `Weekend Brief` at weekends.
+set. The subject is the heading and the counts, so the inbox line matches the page and reads
+`Clear the backlog: 3 late, 2 coming up`, or `Nothing due this week`.
 
 Outlook, Apple Mail and Thunderbird show priority flags, but **Gmail largely ignores them**
 because its importance markers are algorithmic. If you read mail in Gmail and want these to
@@ -260,7 +260,7 @@ are public, and these print note titles and, in a dry run, a whole reminder or b
 
 **Run state** that the scripts keep beside themselves on the laptop, `autopilot.log` and
 `.last-brief`, lives in the vault's `.state/` and is copied in and out by each job, because a
-runner keeps nothing between runs. The brief's staleness check reads that log. `checklist.json`
+runner keeps nothing between runs. This Week reads that log to tell whether the nightly run has stopped. `checklist.json`
 beside them records the newest tap applied to each checklist.
 
 **The jobs commit to the vault on their own**, with explicit paths and never `mem/`. Compile
@@ -375,7 +375,7 @@ to draining.
 
 ### Your lists in Apple Reminders
 
-Keeps three lists in Apple Reminders, To-Do, Later and Someday, in step with the vault. It needs
+Keeps three lists in Apple Reminders, Routine, Tasks and Read, in step with the vault. It needs
 a Mac signed in to iCloud
 with Reminders turned on, and the vault on GitHub, since the sync works in its own copy.
 
@@ -385,8 +385,10 @@ with Reminders turned on, and the vault on GitHub, since the sync works in its o
    to call them something else.
 3. `python scripts/reminders_sync.py --install --push` runs it every 30 minutes while the Mac
    is awake. macOS may ask again, this time for Python.
-4. On the iPhone, Settings > Apps > Reminders > Default List > To-Do, so that a new reminder
+4. On the iPhone, Settings > Apps > Reminders > Default List > Tasks, so that a new reminder
    lands there unless you choose another list.
+
+`--add "Maths" --repeat mon,thu --time 19:30` puts something on Routine for those days.
 
 Without `--push` it only adds and moves items: your ticks and dates wait, and nothing is saved to
 the vault. With it, each change is a commit in the vault, never touching `mem/`.

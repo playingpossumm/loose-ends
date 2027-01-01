@@ -1,4 +1,6 @@
-"""Send the most recent weekly brief to exactly one address: yourself.
+"""Send This Week, the twice-weekly email, to exactly one address: yourself.
+
+week_email.py builds it from the vault. This file only sends it.
 
 THE IMPORTANT PROPERTY OF THIS FILE
 -----------------------------------
@@ -27,10 +29,11 @@ import argparse
 import os
 import smtplib
 import sys
+from datetime import date, datetime, timedelta
 from email.message import EmailMessage
 from pathlib import Path
 
-import markdown
+import week_email
 
 ROOT = Path(__file__).resolve().parent.parent
 VAULT = Path(os.environ.get("BRAIN_VAULT", ROOT / "vault")).resolve()
@@ -45,6 +48,10 @@ REQUIRED = ("BRAIN_SMTP_HOST", "BRAIN_SMTP_USER", "BRAIN_SMTP_PASS", "BRAIN_EMAI
 # and never released.
 QUEUE_TAG = "[WEEKLY BRIEF]"
 
+# When Gmail releases a queued email. The same hour as RELEASE_HOUR in autopilot.py.
+RELEASE_HOUR = 7
+
+
 def load_env() -> dict[str, str]:
     """Read .env from the repo root — config lives with the system, not the content."""
     env = dict(os.environ)
@@ -58,110 +65,31 @@ def load_env() -> dict[str, str]:
     return env
 
 
-def latest_brief() -> Path:
-    briefs = sorted((VAULT / "briefs").glob("*.md"))
-    if not briefs:
-        sys.exit("No briefs yet. Run /brief in the vault first.")
-    return briefs[-1]
+def arrives(queue: bool, now: datetime) -> date:
+    """The day it lands in the inbox, which is the day its dates are counted from."""
+    return now.date() + timedelta(days=1) if queue and now.hour >= RELEASE_HOUR else now.date()
 
 
-def strip_frontmatter(text: str) -> str:
-    """Drop the YAML block. It is vault metadata; nobody wants it in an email."""
-    if text.startswith("---"):
-        end = text.find("\n---", 3)
-        if end != -1:
-            return text[end + 4:].lstrip("\n")
-    return text
-
-
-CSS = """
-  body { margin:0; padding:0; background:#f4f5f7; }
-  .wrap { max-width:640px; margin:0 auto; padding:28px 20px 48px;
-          font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;
-          font-size:15px; line-height:1.6; color:#1b1f24; }
-  .card { background:#ffffff; border:1px solid #e3e6ea; border-radius:10px; padding:26px 28px; }
-  h1 { font-size:21px; line-height:1.25; margin:0 0 18px; letter-spacing:-.01em; }
-  h2 { font-size:12px; text-transform:uppercase; letter-spacing:.09em; color:#1e3a8a;
-       margin:26px 0 10px; padding-bottom:6px; border-bottom:1px solid #e8ebee; }
-  /* Three levels carry the brief: h2 section, h3 date group, h4 entry. The gap above a
-     heading has to be clearly larger than the gap to its own text, or a section reads as
-     one undifferentiated block. h3 is a divider rather than a title, so it is small and
-     set apart; h4 is the thing the reader scans for. */
-  h3 { font-size:12px; text-transform:uppercase; letter-spacing:.07em; color:#6b7480;
-       margin:26px 0 2px; font-weight:600; }
-  h2 + h3 { margin-top:14px; }
-  h4 { font-size:15px; margin:16px 0 3px; color:#0f172a; }
-  h3 + h4 { margin-top:8px; }
-  p { margin:0 0 12px; }
-  ul, ol { margin:0 0 12px; padding-left:20px; }
-  li { margin-bottom:8px; }
-  li > strong:first-child { color:#0f172a; }
-  code { background:#f1f3f5; border-radius:4px; padding:1px 5px; font-size:12.5px;
-         font-family:ui-monospace,SFMono-Regular,Consolas,monospace; color:#475569; }
-  pre { background:#f8f9fa; border:1px solid #e6e9ec; border-radius:8px; padding:14px 16px;
-        overflow-x:auto; font-size:12.5px; line-height:1.55;
-        font-family:ui-monospace,SFMono-Regular,Consolas,monospace; }
-  pre code { background:none; padding:0; color:inherit; }
-  blockquote { margin:0 0 14px; padding:2px 0 2px 14px; border-left:3px solid #cfd6dd; color:#4b5563; }
-  hr { border:none; border-top:1px solid #e8ebee; margin:22px 0; }
-  em { color:#5b6470; }
-  a { color:#1e3a8a; }
-  table { border-collapse:collapse; width:100%; margin:0 0 14px; font-size:14px; }
-  th, td { text-align:left; padding:7px 10px; border-bottom:1px solid #e8ebee; vertical-align:top; }
-  th { font-size:11px; text-transform:uppercase; letter-spacing:.07em; color:#6b7480; }
-  .foot { margin-top:18px; font-size:12px; color:#8a929c; text-align:center; }
-"""
-
-
-def to_html(body: str, title: str) -> str:
-    html = markdown.markdown(
-        # No nl2br: the source is hard-wrapped at ~90 characters, and turning every
-        # newline into a line break splits sentences mid-clause.
-        body, extensions=["extra", "sane_lists"], output_format="html"
-    )
-    return (
-        f"<!doctype html><html><head><meta charset='utf-8'>"
-        f"<meta name='viewport' content='width=device-width,initial-scale=1'>"
-        f"<style>{CSS}</style></head><body><div class='wrap'>"
-        f"<div class='card'>{html}</div>"
-        f"<div class='foot'>{title} · loose-ends</div>"
-        f"</div></body></html>"
-    )
-
-
-def subject_for(body: str, brief: Path) -> str:
-    """Use the brief's own H1 as the subject, so the inbox line matches the page."""
-    for line in body.splitlines():
-        if line.startswith("# "):
-            return line[2:].strip()
-    return f"Brief — {brief.stem}"
-
-
-def build(brief: Path, to: str, sender: str, queue: bool = False) -> EmailMessage:
-    raw = strip_frontmatter(brief.read_text(encoding="utf-8"))
+def build(day: date, to: str, sender: str, queue: bool = False) -> EmailMessage:
+    subject, text, page = week_email.build(day)
 
     msg = EmailMessage()
-    subject = subject_for(raw, brief)
     msg["Subject"] = f"{QUEUE_TAG} {subject}" if queue else subject
     msg["From"] = sender
     msg["To"] = to  # the only assignment to this header in the codebase
 
-    # Flagged high always: this is the one email the system sends, and its whole job is to
-    # be dealt with rather than skimmed. Outlook, Apple Mail and Thunderbird render these;
-    # Gmail's own importance markers are algorithmic and mostly ignore them — see README.
     if queue:
         # Belt and braces: the tag in the subject is what Gmail's filter can match, and this
         # header is what the Apps Script checks before it forwards anything on.
         msg["X-Brain-Queued"] = "1"
 
+    # Flagged high: it is one of the two emails the system sends, and is there to be acted on.
+    # Outlook, Apple Mail and Thunderbird show this; Gmail mostly goes by its own markers.
     msg["Importance"] = "High"
-    msg["Priority"] = "urgent"
     msg["X-Priority"] = "1 (Highest)"
-    msg["X-MSMail-Priority"] = "High"
 
-    # Markdown as the plain-text fallback, rendered HTML as the part clients actually show.
-    msg.set_content(raw)
-    msg.add_alternative(to_html(raw, brief.stem), subtype="html")
+    msg.set_content(text)
+    msg.add_alternative(page, subtype="html")
     return msg
 
 
@@ -181,14 +109,13 @@ def main() -> None:
             + f"\nCopy {ROOT / '.env.example'} to .env and fill it in."
         )
 
-    brief = latest_brief()
-    msg = build(brief, to=env["BRAIN_EMAIL_TO"], sender=env["BRAIN_SMTP_USER"],
-                queue=args.queue)
+    day = arrives(args.queue, datetime.now())
+    msg = build(day, to=env["BRAIN_EMAIL_TO"], sender=env["BRAIN_SMTP_USER"], queue=args.queue)
 
     if args.dry_run:
-        print(f"--- would send {brief.name} to {env['BRAIN_EMAIL_TO']}")
+        print(f"--- would send This Week for {day} to {env['BRAIN_EMAIL_TO']}")
         print(f"--- via {env['BRAIN_SMTP_HOST']}:{env.get('BRAIN_SMTP_PORT', '587')}\n")
-        print(msg)
+        print(f"Subject: {msg['Subject']}\n\n{msg.get_body(('plain',)).get_content()}")
         return
 
     port = int(env.get("BRAIN_SMTP_PORT", "587"))
@@ -197,9 +124,9 @@ def main() -> None:
         s.login(env["BRAIN_SMTP_USER"], env["BRAIN_SMTP_PASS"])
         s.send_message(msg)
     if args.queue:
-        print(f"Queued {brief.name} for {env['BRAIN_EMAIL_TO']} — releases in the morning")
+        print(f"Queued This Week, {day}, for {env['BRAIN_EMAIL_TO']} — releases in the morning")
     else:
-        print(f"Sent {brief.name} to {env['BRAIN_EMAIL_TO']}")
+        print(f"Sent This Week, {day}, to {env['BRAIN_EMAIL_TO']}")
 
 
 if __name__ == "__main__":

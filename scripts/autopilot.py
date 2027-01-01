@@ -74,9 +74,6 @@ QUEUE_AHEAD = timedelta(hours=13)
 # the last minutes before it can land after the trigger has run. Closer than this, send.
 QUEUE_MARGIN = timedelta(minutes=30)
 
-# How long the daily pass can go without a clean run before the brief says it may have stopped.
-STALE_DAYS = 7
-
 UPDATE_PROMPT = (
     "Run the /brief skill in update mode. A brief already exists in briefs/ for this "
     "period and was sent last night. Material has arrived since. Read the latest brief, "
@@ -85,8 +82,7 @@ UPDATE_PROMPT = (
     "If it does not, reply with the single word NOCHANGE and write nothing. Captured items "
     "sitting uncompiled are not by themselves a reason to resend; the existing brief already "
     "counts them.\n\n"
-    "If it does, revise that same brief file in place, add one line at the top saying what "
-    "changed since last night, and follow the skill otherwise. Do not ask me anything; I am "
+    "If it does, revise that same brief file in place, following the skill. Do not ask me anything; I am "
     "not at the keyboard. " + "The vault is as current as it will get, so do not run git, "
     "and do not report it as skipped."
 )
@@ -111,11 +107,10 @@ INGEST_PROMPT = (
 )
 
 BRIEF_PROMPT = (
-    "Run the /brief skill. Write the brief to briefs/ in the vault, following the skill "
-    "exactly — the title format, the opening paragraph, and only the sections the skill "
-    "defines. Do not ask me anything; I am not at the keyboard. If there is nothing worth "
-    "reporting, still write the brief and say so in one sentence. The vault is as current as "
-    "it will get, so do not run git, and do not report it as skipped."
+    "Run the /brief skill. Write the brief to briefs/ in the vault, following the skill exactly: "
+    "the four boxes, and every open task in one of them. Do not ask me anything; I am not at the "
+    "keyboard. The vault is as current as it will get, so do not run git, and do not report it "
+    "as skipped."
 )
 
 
@@ -329,38 +324,6 @@ def ingest() -> bool:
     return ok
 
 
-def last_ok(stage: str) -> datetime | None:
-    """When `stage` last finished cleanly, read from this log."""
-    if not LOG.is_file():
-        return None
-    stamps = re.findall(rf"^\[([0-9T:-]+)\] {re.escape(stage)}: ok$",
-                        LOG.read_text(encoding="utf-8", errors="replace"), re.M)
-    return datetime.fromisoformat(stamps[-1]) if stamps else None
-
-
-def staleness() -> str:
-    """Whether the daily pass is still running, stated for the brief so it need not guess.
-
-    Read from this log, not from `log.md`. A pass that finds an empty inbox compiles nothing
-    and writes nothing to `log.md`, so judging by the last compile made a quiet week look like
-    a broken pipeline: the 11 October brief said the pass might not be running when it had run
-    every day. Every case gets a stated fact, including the healthy one, because a prompt that
-    says nothing leaves the model to work it out from `log.md` again.
-    """
-    last = last_ok("ingest")
-    if last is None:
-        return ""
-    days = (datetime.now() - last).days
-    if days < STALE_DAYS:
-        return (f"\n\nFACTS FOR THE STALENESS LINE, already computed: the daily pass last ran "
-                f"cleanly on {last.day} {last:%B at %H:%M}, so it is running. Write no "
-                f"staleness line, whatever log.md shows. Held sources are reported as the "
-                f"skill says.")
-    return (f"\n\nFACTS FOR THE STALENESS LINE, already computed, do not recalculate: the "
-            f"daily pass last ran cleanly {days} days ago, on {last.day} {last:%B}. Follow the "
-            f"Staleness section of the skill.")
-
-
 def due_check(window: str) -> bool:
     """The daily nudge. Routed through here rather than scheduled directly, so it gets the
     same network wait, retry and failure report as the brief. A reminder that dies silently
@@ -396,7 +359,7 @@ def refresh(last: datetime) -> bool:
         log("refresh: FAILED — could not find the Claude Code binary")
         return False
 
-    r = subprocess.run([str(claude), "-p", UPDATE_PROMPT + staleness(),
+    r = subprocess.run([str(claude), "-p", UPDATE_PROMPT,
                         "--permission-mode", "acceptEdits", "--output-format", "text"],
                        cwd=ROOT, capture_output=True, text=True,
                        encoding="utf-8", errors="replace", timeout=900)
@@ -469,23 +432,14 @@ def weekly(queue: bool = False) -> bool:
 
     claude = find_claude()
     if not claude:
-        log("weekly: FAILED — could not find the Claude Code binary")
-        return False
-
-    before = {p.name for p in (VAULT / "briefs").glob("*.md")}
-    if not run([str(claude), "-p", BRIEF_PROMPT + staleness(),
-                "--permission-mode", "acceptEdits", "--output-format", "text"],
-               "write brief", timeout=900, retries=1):
-        return False
-
-    after = {p.name for p in (VAULT / "briefs").glob("*.md")}
-    new = after - before
-    if new:
-        log(f"  new brief: {', '.join(sorted(new))}")
-    else:
-        # It may have updated an existing brief rather than creating one. Send anyway,
-        # but say so — a silent no-op is the failure mode worth catching here.
-        log("  no new brief file; sending the most recent one")
+        log("weekly: could not find the Claude Code binary")
+    if not claude or not run([str(claude), "-p", BRIEF_PROMPT, "--permission-mode", "acceptEdits",
+                              "--output-format", "text"], "write brief", timeout=900, retries=1):
+        # The evening run leaves it to the morning one to try again. That one sends anyway:
+        # week_email.py can sort the tasks without a brief, and a plainer email beats none.
+        if queue or dry_run() or test_email():
+            return False
+        log("  sending This Week without it, sorted by priority")
 
     if dry_run():
         return run([str(PY), str(ROOT / "scripts" / "send_brief.py"), "--dry-run"],

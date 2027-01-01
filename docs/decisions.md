@@ -548,3 +548,23 @@ timeline mean; one written or moved by hand stays put.
 
 **It bends "nothing is written to a calendar", from round 6.** The system now writes to one app of
 the user's, three lists in it, and still sends nothing to anyone else.
+
+### Revised 2027-01-01: lists by type
+
+Routine, Tasks and Read replace To-Do, Later and Someday. Splitting by date hid what the items
+were: study that repeats every week had nowhere to go, and a parked idea sat on the phone beside
+work. Reminders sorts by date itself, in Today and Scheduled, so the lists say what a thing is
+instead. Of the alternatives, a 2x2 as four lists asks for a decision at each item written, and
+one list with sections cannot be sorted from outside Reminders.
+
+Repeats go through EventKit, since Reminders' own scripting cannot set them. Parked loops stay in
+the vault. The Telegram checklist is not coming back: the relay remains for the clock.
+
+### Added 2027-01-01: the email is built, not written
+
+Claude wrote the whole brief until now, dates and arithmetic included, in prose the user found
+heavy. `week_email.py` builds the email instead and Claude sorts the 2x2, which is the one part
+that needs judgement. The days are right for the morning it arrives, the look is the same every
+time, and it goes out with Claude off. What is given up is prose: an opening written for the week,
+and a reason beside each held source. Headings are neutral and name no task, at the user's word. The routine shows sessions done and
+missed over four weeks rather than which day each falls on, which the user already knows.

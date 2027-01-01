@@ -60,7 +60,7 @@ it has run, everything the system writes back to you is generic.
 | `/ingest-all` | Compile every source waiting, under one approval. Pulls the vault and drains Telegram first. |
 | `/ask` | Answer a question with citations, and state what the vault does not cover. |
 | `/close` | Produce the artifact that finishes a loop, then file it. |
-| `/brief` | Write the periodic report. |
+| `/brief` | Sort every open task into the 2x2 of This Week. |
 | `/deep-check` | Review every to-do, on your Reminders lists and in the vault, about every two weeks. |
 | `/lint` | Check citations, links, orphans, stale claims, synthesis gaps. |
 | `/bootstrap` | The interview that fills `mem/`. |
@@ -197,7 +197,7 @@ A wrong `wiki/` page only costs a regeneration, whereas a wrong date costs a rem
 never arrives, which is why anything touching a date waits for you.
 
 Held sources stay where they are in `raw/inbox/`, so whatever is still sitting there after a
-pass is exactly what waited, and the brief lists each one along with the reason it waited.
+pass is exactly what waited, and This Week says how many there are.
 Running `/ingest-all` clears the backlog whenever you are ready to go through it.
 
 ### Reliability
@@ -219,6 +219,15 @@ machine that was switched off will run its missed tasks at the next startup.
 
 On GitHub nothing sleeps, so what remains of that list is the retries and the failure email.
 A compile or brief that fails partway there commits only its run log, never half of its work.
+
+### This Week
+
+The email on Saturday and Monday has four parts: deadlines with the days left or late, every open
+task in a 2x2 of important against short, how the routine was kept over the last four weeks, and
+what is saved to read.
+`scripts/week_email.py` builds it from the vault, counting the days from the morning it arrives.
+Claude's part is the 2x2 alone, through `/brief`. If that fails twice, the email goes out sorted by
+each task's own priority.
 
 ### Nudges
 
@@ -287,9 +296,9 @@ lists and the vault in step every 30 minutes.
 
 | List | Holds |
 |---|---|
-| To-Do | due within three weeks, or late, and whatever you write there |
-| Later | has a date further out |
-| Someday | has no date, or is set aside |
+| Routine | what repeats, on set days of the week |
+| Tasks | one-off, with a date or without |
+| Read | articles and books saved to read |
 
 | You | Then |
 |---|---|
@@ -298,13 +307,12 @@ lists and the vault in step every 30 minutes.
 | change that item's date or priority | the loop follows |
 | move an item to another list | it stays where you put it |
 
-In the other direction, every open loop is added to the list its date puts it on, with a priority
-mark if it serves a goal and a note that begins "Added by AI", and it moves up a list as that
-date comes nearer. A date that changes in the vault, or a loop closed there, becomes a question
+In the other direction, every open loop is added to Tasks or Read, with a priority mark if it
+serves a goal and a note that begins "Added by AI". One set to `someday` is parked: it stays in
+the vault and off the phone. A date that changes in the vault, or a loop closed there, becomes a question
 that a session asks, and nothing is changed, ticked or removed until you say yes.
 
-The brief reports what you finished and what has sat on To-Do for two weeks. `/deep-check`
-goes further about every two weeks: it clears the inbox, then looks across the lists, the loops
+About every two weeks `/deep-check` goes through the lot: it clears the inbox, then looks across the lists, the loops
 and your goals for what is missing, stuck or too vague to start.
 
 It needs a Mac, and no model. Setup is in
@@ -319,6 +327,15 @@ which is given in
 [`docs/setup.md`](docs/setup.md#4-reach-it-from-your-other-projects-recommended).
 
 ## Changelog
+
+### 2027-01-01
+- Both emails have a new look and a neutral heading that names no task. The twice-weekly one,
+  now This Week, is built from the vault rather than written by Claude, who only sorts the 2x2.
+- The daily reminder lists everything late when it sends, rather than only what had reached its
+  1st, 3rd, 7th or 14th day, so its count is the whole count.
+- The Reminders lists go by type rather than by date: Routine for what repeats on set days, Tasks
+  for the rest, Read for what is saved to read. Parked loops leave the phone.
+- Reminder emails no longer point at the Telegram checklist, which was turned off on 28 December.
 
 ### 2026-12-28
 - Three lists in Apple Reminders, To-Do, Later and Someday, hold day-to-day to-dos, written and

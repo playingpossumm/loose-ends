@@ -14,7 +14,7 @@ Read [CLAUDE.md](../../../CLAUDE.md) first if you have not this session.
 
 ## The boundary
 
-The lists in Reminders are the user's: To-Do, Later and Someday. You may **add** to them without asking. You must **ask
+The lists in Reminders are the user's: Routine, Tasks and Read. You may **add** to them without asking. You must **ask
 before** you change, tick, remove or replace anything on them, and before you change a date in
 the vault. An item you would like to reword is a replacement: ask.
 
@@ -43,7 +43,7 @@ list is then read from Reminders but `lists/to-do.md` is not updated, so say it 
 | **Stuck** | open more than two weeks with no date, moved twice or more, or in four briefs or more | an article carried from brief to brief |
 | **Too vague** | an item nobody could start from its wording | "Website", where what goes on it is not recorded |
 | **Clashing** | duplicates, or more due on one day than one day holds | five things due on the last day of the month |
-| **Misplaced** | a priority or a list that does not fit the goal it serves | the first goal's only loop, on Someday |
+| **Misplaced** | a priority or a status that does not fit the goal it serves | the first goal's only loop, parked as `someday` |
 
 Judge by what the user wrote, not by what a tidy list would have. An errand needs no goal
 behind it.
@@ -59,7 +59,7 @@ the project builds; do not fill it in yourself.
   `python scripts/reminders_sync.py --add "TITLE" --due YYYY-MM-DD --note "..."`
   Five at most in one check, unless the user asks for more. A title starts with a verb and
   names the thing. Give a date only if the user gave one or a deadline sets it. `--priority`
-  and `--list` are there when the user says so; without them it goes by its date.
+  is there when the user says so, and `--repeat mon,thu` puts something on Routine.
 - Something with a deadline that the brief should carry is a loop, not only a list item. Write
   it to `loops/open/` as `/ingest` would, with the source this conversation makes, and the
   sync adds it to the list.
