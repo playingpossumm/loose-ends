@@ -1,8 +1,9 @@
-"""Keep three Apple Reminders lists and the vault in step.
+"""Keep four Apple Reminders lists and the vault in step.
 
 The lists are yours: you write and tick them by hand, on the phone or the Mac, and they work
 with this script, Claude and GitHub all off.
 
+    Inbox      quick notes, unsorted, until the next digest
     Routine    repeats on set days of the week
     Tasks      one-off, with a date or without
     Read       saved to read
@@ -23,12 +24,21 @@ date that moved in the vault, becomes a question. A session asks it and passes o
     python scripts/reminders_sync.py --approve move:2026-09-01-cv-update:2026-09-20
     python scripts/reminders_sync.py --decline move:2026-09-01-cv-update:2026-09-20
 
-A session adds an item with --add, which refuses a title already open on any of the three:
+A session adds an item with --add, which refuses a title already open on any list but the Inbox:
 
     python scripts/reminders_sync.py --add "Call the bank" --due 2027-01-08 --note "Before noon."
     python scripts/reminders_sync.py --add "Maths" --repeat mon,thu
 
-Only the three lists named by BRAIN_REMINDERS_LISTS, "Routine,Tasks,Read" unless set, are ever
+The Inbox is the user's to fill and nothing leaves it by itself. /deep-check reads it with them,
+then settles each note as they answered, by the key --inbox prints beside it:
+
+    python scripts/reminders_sync.py --inbox
+    python scripts/reminders_sync.py --settle 1A2B3C4D=tasks:2027-01-08 5E6F7A8B=read 9C0D1E2F=drop
+
+tasks and read move the note to that list, with a date if one is given. done ticks it, for one
+written into the vault or added as a routine. drop removes it.
+
+Only the lists named by BRAIN_REMINDERS_LISTS, "Inbox,Routine,Tasks,Read" unless set, are ever
 read. No model is involved. The script works in its own copy of the vault, in
 ~/Library/Application Support/loose-ends, so it cannot collide with a session's edits, and it
 saves to the vault the way the GitHub jobs do, by commit and push. Without --push it changes
@@ -60,8 +70,8 @@ HOME = Path(os.environ.get("BRAIN_SYNC_HOME",
 COPY = HOME / "vault"
 STATE = HOME / "reminders.json"
 LOG = HOME / "reminders.log"
-LISTS = os.environ.get("BRAIN_REMINDERS_LISTS", "Routine,Tasks,Read").split(",")
-ROUTINE, TASKS, READ = LISTS
+LISTS = os.environ.get("BRAIN_REMINDERS_LISTS", "Inbox,Routine,Tasks,Read").split(",")
+INBOX, ROUTINE, TASKS, READ = LISTS
 # Where parked loops were kept until January 2027. Read while it is there, and never made.
 PARKED = "Someday"
 
@@ -98,7 +108,7 @@ class Stop(Exception):
 
 
 def bridge(op: str, **args) -> dict:
-    """Run one operation in Reminders, on the three lists alone."""
+    """Run one operation in Reminders, on those lists alone."""
     try:
         r = subprocess.run(["osascript", "-l", "JavaScript", str(ROOT / "scripts" / "reminders.js"),
                             json.dumps({"op": op, "lists": LISTS, **args})],
@@ -263,7 +273,7 @@ def plan(items: list[dict], loops: dict[str, dict], state: dict) -> dict:
     new = [(s, l) for s, l in loops.items()
            if l["open"] and l["status"] == "open" and s not in tied]
     for stem, loop in sorted(new, key=lambda x: (x[1]["due"] or "9999", x[1]["title"])):
-        mine = next((i for i in items if not i["done"] and i["id"] not in links
+        mine = next((i for i in items if not i["done"] and i["id"] not in links and i["list"] != INBOX
                      and same(i["title"], loop["title"])), None)
         if mine:
             links[mine["id"]] = {"loop": stem, "due": mine["due"], "priority": mine["priority"],
@@ -386,6 +396,8 @@ def snapshot(items: list[dict], links: dict, today: date) -> str:
             bits.append("added by AI")
         elif note:
             bits.append(f"note: {note[:200]}")
+        if i["link"]:
+            bits.append(i["link"])
         return " · ".join(bits)
 
     to_do = sorted((i for i in items if not i["done"]),
@@ -423,7 +435,7 @@ def save_state(state: dict) -> None:
 
 
 def read_lists(state: dict) -> list[dict]:
-    """Every item on the three lists. Each list is made once; one that is missing later is an
+    """Every item on the lists. Each list is made once; one that is missing later is an
     error, since making it again would hide that it was renamed or deleted."""
     items = bridge("read", create=[n for n in LISTS if n not in state["lists"]],
                    also=[PARKED])["items"]
@@ -533,7 +545,8 @@ def answer(keys: list[str], yes: bool, push: bool, today: date) -> None:
 
 def add(title: str, due: str | None, time: str | None, note: str, priority: str,
         where: str | None, repeat: list[int], today: date) -> None:
-    if any(not i["done"] and same(i["title"], title) for i in read_lists(load_state())):
+    if any(not i["done"] and i["list"] != INBOX and same(i["title"], title)
+           for i in read_lists(load_state())):
         print(f"  already on a list: {title}")
         return
     if repeat and not due:
@@ -546,6 +559,48 @@ def add(title: str, due: str | None, time: str | None, note: str, priority: str,
                           "list": where, "repeat": repeat, "body": f"{BY_AI}. {note}".strip()}])
     print(f"  added to {where}: {title}" + (f", {said(due)}" if due else "")
           + (", then every " + ", ".join(WEEKDAYS[n - 1].capitalize() for n in repeat) if repeat else ""))
+
+
+def waiting(items: list[dict]) -> dict[str, dict]:
+    """The open notes in the Inbox, oldest first, by the key --settle takes."""
+    notes = sorted((i for i in items if i["list"] == INBOX and not i["done"]),
+                   key=lambda i: (i["created"] or "", i["title"]))
+    return {i["id"].split("//")[-1][:8]: i for i in notes}
+
+
+def show_inbox() -> None:
+    notes = waiting(read_lists(load_state()))
+    for n, (key, i) in enumerate(notes.items(), 1):
+        print(f"{n}. [{key}] {i['title']}" + (f" (due {i['due']})" if i["due"] else "")
+              + f", since {i['created']}")
+        for more in (i["body"], i["link"]):
+            if more:
+                print("   " + more.replace("\n", "\n   "))
+    if not notes:
+        print("The Inbox is empty.")
+
+
+def settle(answers: list[str]) -> None:
+    """File each Inbox note the way the user answered. Checks them all before doing any."""
+    notes, steps = waiting(read_lists(load_state())), []
+    for a in answers:
+        key, _, what = a.partition("=")
+        what, _, due = what.partition(":")
+        if key not in notes:
+            raise Stop(f"{key} is not in the Inbox. Run --inbox again.")
+        if what not in ("tasks", "read", "done", "drop") or (due and what != "tasks"):
+            raise Stop(f"{a}: say tasks, tasks:YYYY-MM-DD, read, done or drop.")
+        steps.append((notes[key], what, date.fromisoformat(due).isoformat() if due else ""))
+    for i, what, due in steps:
+        if what in ("tasks", "read"):
+            to = TASKS if what == "tasks" else READ
+            bridge("move", moves=[{"id": i["id"], "list": to}])
+            if due:
+                bridge("redate", id=i["id"], due=due, time=i["time"] or ALERT["morning"])
+            print(f"  {to}: {i['title']}" + (f", {said(due)}" if due else ""))
+        else:
+            bridge("complete" if what == "done" else "remove", id=i["id"])
+            print(f"  {'ticked' if what == 'done' else 'dropped'}: {i['title']}")
 
 
 def days(text: str) -> list[int]:
@@ -594,6 +649,8 @@ def main() -> None:
     g.add_argument("--approve", nargs="+", metavar="KEY", help="carry out these questions")
     g.add_argument("--decline", nargs="+", metavar="KEY", help="stop asking these questions")
     g.add_argument("--add", metavar="TITLE", help="add one item")
+    g.add_argument("--inbox", action="store_true", help="print the notes waiting in the Inbox")
+    g.add_argument("--settle", nargs="+", metavar="KEY=ANSWER", help="file Inbox notes as answered")
     g.add_argument("--install", action="store_true", help="run every 30 minutes from launchd")
     g.add_argument("--uninstall", action="store_true", help="stop running by itself")
     g.add_argument("--scheduled", action="store_true", help=argparse.SUPPRESS)
@@ -621,6 +678,10 @@ def main() -> None:
             return uninstall()
         with (HOME / "lock").open("w") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
+            if args.inbox:
+                return show_inbox()
+            if args.settle:
+                return settle(args.settle)
             if args.add:
                 return add(args.add, args.due, args.time, args.note, args.priority, args.list, args.repeat, today)
             if args.approve or args.decline:
@@ -630,7 +691,7 @@ def main() -> None:
             print(f"  question: {q['text']}\n    {q['key']}")
         if args.questions and not questions:
             print("  No questions.")
-    except (Stop, subprocess.TimeoutExpired) as e:
+    except (Stop, ValueError, subprocess.TimeoutExpired) as e:
         # Offline is ordinary for a laptop, and the next run catches up.
         print(f"  stopped: {e}", flush=True)
         sys.exit(0 if args.scheduled else 1)

@@ -1,27 +1,57 @@
 ---
 name: deep-check
-description: The two-weekly review of every to-do, on the Reminders lists and in the vault together. Clears the inbox first, then finds what is missing, what is stuck and what to do next, adds to the list, and asks before changing anything on it. Use when the user says "deep check", "review my to-dos", "what am I missing", or when the Deep Check reminder comes up.
+description: The Sunday digest. Goes through the quick notes in the Reminders Inbox with the user and files each one on their answer, then every second week reviews every to-do for what is missing, stuck or too vague. Asks before changing anything on the lists. Use when the user says "deep check", "digest", "go through my inbox", "review my to-dos", "what am I missing", or when the Sunday Digest reminder comes up.
 ---
 
 # deep-check
 
-Go through everything the user has to do, in one sitting, and leave the list better than it
-was. The brief reports what is due. This asks whether the right things are on the list at all.
+Quick notes go into the Inbox in Reminders through the week, unsorted. This is the time they are
+read properly. It runs on Sunday, on the Mac, with the user there to answer, in about 20 minutes.
 
-It runs about every two weeks, on the Mac, with the user there to answer.
+- **Every Sunday:** steps 1 and 2, the digest.
+- **Every second Sunday:** the whole of it. Look in `log.md` for the last `deep-check | full`. If
+  it is 13 days old or more, or there is none, this is a full one. Say which at the start.
 
 Read [CLAUDE.md](../../../CLAUDE.md) first if you have not this session.
 
 ## The boundary
 
-The lists in Reminders are the user's: Routine, Tasks and Read. You may **add** to them without asking. You must **ask
+The lists in Reminders are the user's: Inbox, Routine, Tasks and Read. You may **add** to them without asking. You must **ask
 before** you change, tick, remove or replace anything on them, and before you change a date in
 the vault. An item you would like to reword is a replacement: ask.
 
 ## Procedure
 
-**1. Clear the inbox.** Run `/ingest-all`, with its own approval. A check that misses last
-night's notes is not a check. If the inbox is empty, say so and go on.
+**1. Digest the Inbox.**
+
+```
+git -C vault pull --rebase
+python scripts/reminders_sync.py --inbox
+```
+
+Take every note, oldest first, and put them to the user as one numbered list, with what you
+suggest for each in a few words, so that they can answer "1 yes, 2 drop, 3 Friday". Over fifteen,
+do the oldest fifteen and say how many are left. Follow a link before suggesting what it is.
+
+| The note is | Suggest | On a yes |
+|---|---|---|
+| something to do | Tasks, with a date if the note gives one | `--settle KEY=tasks:YYYY-MM-DD` |
+| something to read | Read | `--settle KEY=read` |
+| something to do every week | Routine, asking which days | `--add "TITLE" --repeat mon,thu`, then `KEY=done` |
+| a change to something already there, "move the website to Friday" | that change | make it, then `KEY=done` |
+| a thought, a fact, an idea | the vault | `/capture` it word for word with `origin: reminders`, then `KEY=done` |
+| a commitment with a deadline that matters | a loop | capture it and write the loop, then `KEY=done` |
+| unclear | ask what was meant | as the answer says |
+| no longer wanted | drop | `--settle KEY=drop` |
+
+Spend the time on the thoughts, which is what the week had no room for: say what one connects to in
+the vault, and ask the one question that would make it more than a line. Not on the errands.
+
+**Nothing leaves the Inbox without an answer.** One the user skips stays for next Sunday.
+
+If they paste in something longer, such as their LINE memo, split it into notes and treat each the
+same way. Then run `/ingest-all` for what was captured and anything waiting in `raw/inbox/`, under
+one approval. A digest stops here: log it, and ask before committing or pushing the vault.
 
 **2. Bring the two sides together.**
 
@@ -67,10 +97,8 @@ the project builds; do not fill it in yourself.
 - A date or a status in the vault: edit the loop, as `/close` does, then sync again and approve
   the question that raises, since the user has already said yes to it.
 
-**6. Set the next one.** Add "Deep Check" for two weeks from today, at `--time 10:00`, unless
-one is already open.
-
-**7. Log** `## [YYYY-MM-DD] deep-check | N added, N changed, N dropped`, then ask before
+**6. Log** `## [YYYY-MM-DD] deep-check | digest: N filed`, or for the whole of it
+`## [YYYY-MM-DD] deep-check | full: N filed, N added, N changed, N dropped`, then ask before
 committing or pushing the vault. What you wrote there reaches the sync and the brief only once
 it is pushed.
 

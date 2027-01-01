@@ -195,12 +195,13 @@ Reminders, and their choice stands: never set it back.
 
 ## The lists in Reminders
 
-The user's to-dos live in Apple Reminders, in three lists by type, and
+The user's to-dos live in Apple Reminders, in four lists by type, and
 `scripts/reminders_sync.py` keeps them in step with the vault while the Mac is awake. The user
 writes them by hand, and they have to work with you switched off.
 
 | List | Holds |
 |---|---|
+| Inbox | quick notes, unsorted, until the Sunday digest |
 | Routine | what repeats, on set days of the week |
 | Tasks | one-off, with a date or without |
 | Read | saved to read: loops with `category: reading` |
@@ -209,6 +210,8 @@ A `someday` loop is parked: it stays in the vault, off the phone, and comes up i
 
 - **You may add to them**, with `--add`, and `--repeat mon,thu` for a routine. The sync adds
   every open loop by itself.
+- **Nothing leaves the Inbox without the user's answer.** `/deep-check` goes through it with them
+  on Sunday. Outside that, read it only when asked.
 - **A routine is not a loop.** It never closes and never goes in the vault beyond the copy.
 - **You must ask before you change, tick, remove or replace anything on them.** The sync turns
   each such change into a question: `--questions` prints them, `--approve` and `--decline`
@@ -229,7 +232,7 @@ A `someday` loop is parked: it stays in the vault, off the phone, and comes up i
 | `/ask` | synthesised answer with citations and a coverage note |
 | `/close` | produce the artifact that finishes one loop, then file the loop |
 | `/brief` | sort every open task into the 2x2 of This Week, the twice-weekly email |
-| `/deep-check` | the two-weekly review of the Reminders lists and the vault together |
+| `/deep-check` | the Sunday digest of the Inbox, and every second week a review of every to-do |
 | `/lint` | contradictions, staleness, orphans, citation validity |
 | `/bootstrap` | interview the user and fill `mem/` |
 | `/unsource` | remove a source and reverse its influence |

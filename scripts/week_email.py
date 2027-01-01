@@ -112,6 +112,14 @@ def from_lists() -> tuple[list[dict], list[dict]]:
     return mine, routine
 
 
+def in_inbox() -> int:
+    """Quick notes waiting in the Reminders Inbox for the next digest."""
+    p = VAULT / "lists" / "to-do.md"
+    m = re.search(r"^## Inbox\n(.*?)(?=^## |\Z)", p.read_text(encoding="utf-8") if p.is_file() else "",
+                  re.M | re.S)
+    return len(re.findall(r"^- \[ \] ", m.group(1), re.M)) if m else 0
+
+
 def stopped_since(day: date) -> date | None:
     """When the nightly pass last finished, if that is long enough ago to have stopped. From the
     run log, not log.md, where a pass with an empty inbox writes nothing."""
@@ -341,6 +349,8 @@ def build(day: date) -> tuple[str, str, str]:
                                + (f"\n    {i['link']}" if i["link"] else "") for i in reading] + [""]
 
     foot = "Tick or change anything in Reminders."
+    if notes := in_inbox():
+        foot += f" {notes} note{'s' if notes != 1 else ''} in your Inbox for the next digest."
     if waiting:
         foot += f" {waiting} note{'s' if waiting != 1 else ''} waiting to be filed: run /ingest-all."
     if last := stopped_since(day):

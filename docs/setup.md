@@ -375,17 +375,17 @@ to draining.
 
 ### Your lists in Apple Reminders
 
-Keeps three lists in Apple Reminders, Routine, Tasks and Read, in step with the vault. It needs
+Keeps four lists in Apple Reminders, Inbox, Routine, Tasks and Read, in step with the vault. It needs
 a Mac signed in to iCloud
 with Reminders turned on, and the vault on GitHub, since the sync works in its own copy.
 
 1. `python scripts/reminders_sync.py --dry-run` prints what it would add.
 2. `python scripts/reminders_sync.py` makes the lists and adds it. macOS asks once whether
-   to allow control of Reminders. Set `BRAIN_REMINDERS_LISTS`, three names with commas between,
+   to allow control of Reminders. Set `BRAIN_REMINDERS_LISTS`, four names with commas between,
    to call them something else.
 3. `python scripts/reminders_sync.py --install --push` runs it every 30 minutes while the Mac
    is awake. macOS may ask again, this time for Python.
-4. On the iPhone, Settings > Apps > Reminders > Default List > Tasks, so that a new reminder
+4. On the iPhone, Settings > Apps > Reminders > Default List > Inbox, so that a new reminder
    lands there unless you choose another list.
 
 `--add "Maths" --repeat mon,thu --time 19:30` puts something on Routine for those days.

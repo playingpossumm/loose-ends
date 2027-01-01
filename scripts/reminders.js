@@ -68,7 +68,8 @@ function read(list, name) {
     return ids.map((id, i) => ({
       id: id, list: name, title: title[i], body: body[i] || '', done: done[i], due: day(due[i]),
       time: clock(due[i]), done_on: day(doneAt[i]), created: day(made[i]), priority: word(rank[i]),
-      repeat: done[i] || !due[i] ? [] : weekdays(store.calendarItemWithIdentifier(uuid(id)))
+      repeat: done[i] || !due[i] ? [] : weekdays(store.calendarItemWithIdentifier(uuid(id))),
+      link: done[i] ? '' : link(store.calendarItemWithIdentifier(uuid(id)))
     }));
   }
   throw new Error('The list kept changing while it was read.');
@@ -112,6 +113,11 @@ function withEvent(id, change) {
     delay(0.5);
   }
   throw new Error('EventKit could not find the reminder.');
+}
+
+// The link attached to a reminder, as the Share button leaves one.
+function link(item) {
+  return item.isNil() || item.URL.isNil() ? '' : ObjC.unwrap(item.URL.absoluteString);
 }
 
 // The weekdays a reminder repeats on. Empty when it does not repeat, or not by weekday.

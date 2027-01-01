@@ -61,7 +61,7 @@ it has run, everything the system writes back to you is generic.
 | `/ask` | Answer a question with citations, and state what the vault does not cover. |
 | `/close` | Produce the artifact that finishes a loop, then file it. |
 | `/brief` | Sort every open task into the 2x2 of This Week. |
-| `/deep-check` | Review every to-do, on your Reminders lists and in the vault, about every two weeks. |
+| `/deep-check` | Digest the Reminders Inbox on Sunday, and every second week review every to-do. |
 | `/lint` | Check citations, links, orphans, stale claims, synthesis gaps. |
 | `/bootstrap` | The interview that fills `mem/`. |
 | `/unsource` | Remove a source and reverse every change it caused. |
@@ -291,11 +291,12 @@ it at the next drain.
 ## Your lists in Apple Reminders
 
 Your to-dos live in Apple Reminders, where you type them, tick them and get their alerts on the
-phone with nothing here running. While the Mac is awake, `scripts/reminders_sync.py` keeps three
+phone with nothing here running. While the Mac is awake, `scripts/reminders_sync.py` keeps four
 lists and the vault in step every 30 minutes.
 
 | List | Holds |
 |---|---|
+| Inbox | quick notes, unsorted, until the Sunday digest |
 | Routine | what repeats, on set days of the week |
 | Tasks | one-off, with a date or without |
 | Read | articles and books saved to read |
@@ -312,8 +313,9 @@ serves a goal and a note that begins "Added by AI". One set to `someday` is park
 the vault and off the phone. A date that changes in the vault, or a loop closed there, becomes a question
 that a session asks, and nothing is changed, ticked or removed until you say yes.
 
-About every two weeks `/deep-check` goes through the lot: it clears the inbox, then looks across the lists, the loops
-and your goals for what is missing, stuck or too vague to start.
+On Sunday `/deep-check` goes through the Inbox with you and files each note as you answer: a
+task, something to read, a routine, or a page in the vault. Every second week it goes on to look
+across the lists, the loops and your goals for what is missing, stuck or too vague to start.
 
 It needs a Mac, and no model. Setup is in
 [`docs/setup.md`](docs/setup.md#your-lists-in-apple-reminders).
@@ -329,6 +331,8 @@ which is given in
 ## Changelog
 
 ### 2027-01-01
+- An Inbox list in Reminders takes quick notes, and `/deep-check` digests it on Sunday. Nothing
+  leaves it without an answer, and This Week says how many notes are waiting.
 - Both emails have a new look and a neutral heading that names no task. The twice-weekly one,
   now This Week, is built from the vault rather than written by Claude, who only sorts the 2x2.
 - The daily reminder lists everything late when it sends, rather than only what had reached its

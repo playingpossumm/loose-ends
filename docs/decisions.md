@@ -568,3 +568,11 @@ that needs judgement. The days are right for the morning it arrives, the look is
 time, and it goes out with Claude off. What is given up is prose: an opening written for the week,
 and a reason beside each held source. Headings are neutral and name no task, at the user's word. The routine shows sessions done and
 missed over four weeks rather than which day each falls on, which the user already knows.
+
+### Added 2027-01-01: an Inbox, and a day to digest it
+
+Quick notes lost their way in when the Telegram bot went. They now go into an Inbox list in
+Reminders, unsorted, and `/deep-check` goes through them with the user on Sunday. The nightly
+compile is not given them: in 73 runs to December it filed none of the phone notes by itself, since
+most of them needed an answer, and the user wanted time to digest them rather than to have them
+filed. So writing one down takes seconds, and deciding what it is waits for the day set aside.
